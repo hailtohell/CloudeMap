@@ -26,7 +26,8 @@ OUT = os.path.join(HERE, "CaveData.lua")
 BASEMENTS = "--basements" in sys.argv[2:]
 INTERIORS = "--interiors" in sys.argv[2:]
 sys.path.insert(0, os.path.join(OM, "tools", "map-caves"))
-from wmo import World, BUILD, cave_kind      # noqa: E402
+from wmo import World, BUILD, cave_kind, chunks, INTERIOR      # noqa: E402
+import struct                                                  # noqa: E402
 
 NEAR = 8                          # yards between pieces that make one cave
 GRID = 16                         # a picture's floor mask: GRID x GRID cells
@@ -42,6 +43,44 @@ if not os.environ.get("OPENMAP_WOW"):
     print("OPENMAP_WOW is not set: the game's files will be fetched from wago.tools instead (thousands, slowly)")
 world = World(CACHE)
 print(len(world.placed), "WMOs placed,", len(world.roots), "kinds")
+
+
+def buildings(p, groups):
+    """a WMO's inside groups (with pictures) in sets that are one building: the inside groups joined
+    through portals (doorways between rooms; a portal to an outside group doesn't join)"""
+    root = world.roots.get(p["fid"])
+    rows = root["groups"] if root else []
+    # (a group bigger than SPLIT is a street or a cavern, not a room: Orgrimmar's valley is inside
+    # groups, and through it every building in the city would be one; such a group joins nothing)
+    inside = {g for g, (f, b) in enumerate(rows)
+              if f & INTERIOR and max(b[3] - b[0], b[4] - b[1]) * p["scale"] <= SPLIT}
+    parent = {g: g for g in inside}
+
+    def find(g):
+        while parent[g] != g:
+            parent[g] = parent[parent[g]]
+            g = parent[g]
+        return g
+    try:
+        rc = dict(chunks(world.read(p["fid"]) or b""))
+    except Exception:
+        rc = {}
+    mopr = rc.get("MOPR", b"")
+    # each portal is listed once from each side, naming the group across it
+    by_portal = {}
+    for k in range(len(mopr) // 8):
+        portal, group, _side = struct.unpack_from("<HHh", mopr, k * 8)
+        by_portal.setdefault(portal, set()).add(group)
+    for gs in by_portal.values():
+        gs = [g for g in gs if g in inside]
+        for g in gs[1:]:
+            a, b = find(gs[0]), find(g)
+            if a != b:
+                parent[b] = a
+    sets = {}
+    for g, box in groups:
+        sets.setdefault(find(g) if g in parent else ("own", g), []).append((g, box))
+    return list(sets.values())
 
 
 def overlap(a, b):
@@ -123,10 +162,10 @@ for (cont, uid), p in sorted(world.placed.items()):
         if max(b[2] - b[0], b[3] - b[1]) <= SPLIT:
             inners.append(dict(cont=cont, box=list(b), out=out, paths={path}, kind="interior"))
         else:
-            # a whole city in one WMO (Stormwind, Orgrimmar, Darnassus): each of its insides on its
-            # own, as the minimap shows only the one you're in
-            for g in groups:
-                o, gb = pictures(p, [g])
+            # a whole city in one WMO (Stormwind, Orgrimmar, Darnassus): each building on its own,
+            # its rooms together (the ones joined through doorways), as the minimap shows them
+            for part in buildings(p, groups):
+                o, gb = pictures(p, part)
                 if o:
                     inners.append(dict(cont=cont, box=list(gb), out=o, paths={path}, kind="interior"))
 

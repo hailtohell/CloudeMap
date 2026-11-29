@@ -686,6 +686,13 @@ function ns.ToolAdd(b, name)
     Wire(b)
     Sort()
     tools.Layout()
+    -- a style switch resizes every button through ns.Skin, in the order they were made: the row's own
+    -- layout runs before these later buttons are resized, so lay it out again after them (else the
+    -- row keeps their old size: gaps and overlaps)
+    if not TO.skinLate and ns.Skin then
+        TO.skinLate = true
+        ns.Skin(function() if TO.tools then TO.tools.Layout() end end)
+    end
 end
 
 -- whether the pointer is near the map's buttons (within NEAR of their row), or one of their

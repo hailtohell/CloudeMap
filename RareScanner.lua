@@ -221,17 +221,24 @@ end
 
 local function RarePins(shown)
     if type(_G.RareScannerDataProviderMixin) ~= "table" then return end
+    -- three kinds, each its own toggle (and size and opacity) in the Pins list: the rares (its red
+    -- heads), the possible spots (the glowing dots of the rares whose spots are switched on), and
+    -- the guide's steps
     if not P.cats.rarescanner then
-        P.RegisterCategory("rarescanner", { name = "RareScanner", addon = "RareScanner", order = 410, minScale = 0.8, size = 20 })
+        P.RegisterCategory("rarescanner", { name = "RareScanner: rares", addon = "RareScanner", order = 410, minScale = 0.8, size = 20 })
+        P.RegisterCategory("rarescanner_spots", { name = "RareScanner: possible spots", addon = "RareScanner", order = 411, minScale = 0.8, size = 22 })
+        P.RegisterCategory("rarescanner_guide", { name = "RareScanner: guide", addon = "RareScanner", order = 412, minScale = 0.8, size = 18 })
     end
+    local onR, onS, onG = P.IsEnabled("rarescanner"), P.IsEnabled("rarescanner_spots"), P.IsEnabled("rarescanner_guide")
     -- every few seconds anyway: what is switched on the game's own map shows here too
-    local parts = { tostring(floor(Now() / 4)), P.IsEnabled("rarescanner") and "1" or "0" }
+    local parts = { tostring(floor(Now() / 4)), onR and "1" or "0", onS and "1" or "0", onG and "1" or "0" }
     for _, n in ipairs(shown) do parts[#parts + 1] = n.mapID end
     local key = table.concat(parts, ":")
     if key == rsKey then return end
     rsKey = key
-    if not P.IsEnabled("rarescanner") then return end
+    if not (onR or onS or onG) then return end
     local list, sig = {}, {}
+    local spots, guide = {}, {}
     local function Add(mapID, poi, gx, gy)
         local x, y = RSFix(poi.x) or gx, RSFix(poi.y) or gy
         if not (x and y) or x < 0 or x > 1 or y < 0 or y > 1 then return end
@@ -246,10 +253,10 @@ local function RarePins(shown)
         local got, dots, guides = RSCollect(n.mapID)
         -- the spots first, so the pins lie on top of them
         for _, d in ipairs(dots or {}) do
-            if d[1] >= 0 and d[1] <= 1 and d[2] >= 0 and d[2] <= 1 and #list < 3000 then
+            if d[1] >= 0 and d[1] <= 1 and d[2] >= 0 and d[2] <= 1 and #spots < 3000 then
                 -- soft and glowing, the size RareScanner gives them (additive: they light up the
                 -- shaded, unexplored parts too, and neighbouring spots run together)
-                list[#list + 1] = { map = n.mapID, x = d[1], y = d[2], size = 22, sizeFn = RSSpotSize, blend = "ADD", color = { d[3], d[4], d[5], 0.9 },
+                spots[#spots + 1] = { map = n.mapID, x = d[1], y = d[2], size = 22, sizeFn = RSSpotSize, blend = "ADD", color = { d[3], d[4], d[5], 0.9 },
                     texture = "Interface\\AddOns\\RareScanner\\Media\\Icons\\Overlay.blp",
                     name = d[6] and tostring(d[6]) or "RareScanner", text = "Possible spot" }
                 nDots = nDots + 1
@@ -259,7 +266,7 @@ local function RarePins(shown)
             local x, y = RSFix(g.x), RSFix(g.y)
             if x and y and x >= 0 and x <= 1 and y >= 0 and y <= 1 then
                 local tip = type(g.tooltip) == "table" and g.tooltip or {}
-                list[#list + 1] = { map = n.mapID, x = x, y = y, size = 18, texture = g.texture, level = 1,
+                guide[#guide + 1] = { map = n.mapID, x = x, y = y, size = 18, texture = g.texture, level = 1,
                     name = tip.title or "RareScanner guide", text = tip.comment }
                 nGuide = nGuide + 1
             end
@@ -275,12 +282,17 @@ local function RarePins(shown)
             end
         end
     end
-    sig[#sig + 1] = "dots" .. nDots .. "guide" .. nGuide
+    -- each kind set only when it changed: a hover is not interrupted
     local s = table.concat(sig, "|")
-    if s ~= B.rsSig then                             -- only when something changed: a hover is not interrupted
-        B.rsSig = s
-        P.SetPins("rarescanner", list)
+    if s ~= B.rsSig then B.rsSig = s; P.SetPins("rarescanner", list) end
+    local function Sig(t)
+        local o = {}
+        for i, q in ipairs(t) do o[i] = q.map .. ":" .. floor(q.x * 1000) .. ":" .. floor(q.y * 1000) end
+        return table.concat(o, "|")
     end
-    B.rs, B.rsDots = #list, nDots
+    local sd, sg = Sig(spots), Sig(guide)
+    if sd ~= B.rsSigS then B.rsSigS = sd; P.SetPins("rarescanner_spots", spots) end
+    if sg ~= B.rsSigG then B.rsSigG = sg; P.SetPins("rarescanner_guide", guide) end
+    B.rs, B.rsDots = #list + #spots + #guide, nDots
 end
 B.RarePins = RarePins

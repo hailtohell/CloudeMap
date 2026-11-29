@@ -14,7 +14,7 @@ project: features and fixes follow what I need in game, but feedback is welcome.
 **Inspired by Carbonite.** Thanks to its developers. No Carbonite code was reused; CloudeMap is
 written from scratch.
 
-Version 0.22.0 · SavedVariables: CloudeMapCharDB (per character; CloudeMapDB is the account-wide
+Version 0.22.1 · SavedVariables: CloudeMapCharDB (per character; CloudeMapDB is the account-wide
 starting point for characters that have none yet)
 
 ---
@@ -35,7 +35,8 @@ starting point for characters that have none yet)
 - **Caves and insides** (satellite view): caves, mines, crypts, basements and buildings' insides
   are drawn as the game's minimap draws them, over the satellite terrain with the surface dimmed.
   A cave or basement shows while you're in it or the pointer is over it; a building's inside
-  (Stormwind's, Orgrimmar's and every town's) only while you're in it. You count as inside only
+  (Stormwind's, Orgrimmar's and every town's, each building whole, all its rooms joined through
+  their doorways, as the minimap shows it) only while you're in it. You count as inside only
   where its floor is actually drawn. Ironforge and the Undercity show their halls while you're
   on the city's map. Switch: Options → Looks.
 
@@ -127,7 +128,7 @@ All of these are optional and detected automatically. Their pins are listed unde
 | **Questie** | Quest giver, available quest and objective pins, and NPCs' walking paths (own toggle, the NPC's tooltip on hover, drawn for the same zones and zooms as the pins). |
 | **HandyNotes** | Pins from every plugin, one toggle per plugin. |
 | **GatherMate2** | Gathering nodes, one toggle per node type, own size slider. |
-| **RareScanner** | Rare pins and spawn areas, sized like RareScanner's own; its tooltip stays while hovered. |
+| **RareScanner** | Rares, their possible spots (sized like RareScanner's own) and guide steps, each with its own toggle; its tooltip stays while hovered. |
 | **Spy** | Nearby enemy players as red dots at your exact position when last seen (kill on sight brighter, inactive dimmed), its fight markers, and enemies reported by other Spy users. Follows Spy's own timeouts and options. |
 | **ForeverDungeonJournal** | Its dungeon maps drawn by CloudeMap itself (both windows can show them at once): floors, bosses with portraits, entrances, ladders between floors, quest spots; fitted to the window, wheel zoom and drag, dungeon picker; switched on automatically inside a dungeon (in Dire Maul's corridors: the wing picked last on the journal's map, else East). Optional sync (Options): a dungeon or floor picked in one window is shown in the other. Its "Show on Map" X marker (left click targets and marks, right click removes) and dungeon entrance pins on the world map. |
 | **HereBeDragons-Pins** | World map icons from any addon that uses this library. |
