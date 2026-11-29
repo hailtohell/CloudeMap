@@ -14,7 +14,7 @@ project: features and fixes follow what I need in game, but feedback is welcome.
 **Inspired by Carbonite.** Thanks to its developers. No Carbonite code was reused; CloudeMap is
 written from scratch.
 
-Version 0.21.3 · SavedVariables: CloudeMapCharDB (per character; CloudeMapDB is the account-wide
+Version 0.22.0 · SavedVariables: CloudeMapCharDB (per character; CloudeMapDB is the account-wide
 starting point for characters that have none yet)
 
 ---
@@ -32,6 +32,12 @@ starting point for characters that have none yet)
 - The zone under the pointer and your own zone are shown in full detail.
 - Cities take priority over the surrounding zone.
 - Unexplored areas shown dimmed.
+- **Caves and insides** (satellite view): caves, mines, crypts, basements and buildings' insides
+  are drawn as the game's minimap draws them, over the satellite terrain with the surface dimmed.
+  A cave or basement shows while you're in it or the pointer is over it; a building's inside
+  (Stormwind's, Orgrimmar's and every town's) only while you're in it. You count as inside only
+  where its floor is actually drawn. Ironforge and the Undercity show their halls while you're
+  on the city's map. Switch: Options → Looks.
 
 ### Window
 - Move, resize, set opacity; position and size are remembered. Below full opacity the window is
@@ -45,14 +51,23 @@ starting point for characters that have none yet)
 - Title bar: your zone, its level range and your position.
 - Pointer readout: zone, level range, position and distance from you in yards.
 - Level ranges coloured by faction: green yours, orange contested, red enemy.
-- Zoom level shown while zooming: x1 is the whole world, the wheel steps through round figures (x1.5, x2, x3 … x24, x32 …).
-- Toolbar: parchment/satellite, Follow, Options, plus Dungeon Journal and BG when available.
+- Zoom level shown while zooming: x1 is the whole world, the wheel steps through round figures (x1.5, x2, x3 … x24, x32 …),
+  up to about x84, close to the minimap's nearest zoom.
+- Toolbar: Options, Favourites, all pins on/off, parchment/satellite, Follow, plus Dungeon
+  Journal and BG when available. The buttons show when the pointer comes near them (or always:
+  Options → Looks). **Right-drag** a button to move it; the order is kept, with an order of its
+  own while the Dungeon Journal's or a battleground's map is shown.
 - Options: **Looks** (window opacity, pin, party pin, player marker and GatherMate pin sizes,
   vanilla style with round minimap-style toolbar buttons, frame fade, parchment "reveal all zones"
-  from zoom x2.5), **Pins** and **Quest areas** each open their own list beside the menu with a
-  click (one at a time, a second click closes it), plus the update cap, Dungeon Journal sync and a
+  from zoom x2.5, caves and insides, always show the buttons) and **Pins** each open their own
+  list right beside the menu (one at a time, a second click closes it), plus **Quests: all /
+  tracked** (a click steps between them), the update cap, Dungeon Journal sync and, last, a
   **Shortcut** to open and close the map (left click, then press a key; right click clears it; it
   doesn't change your game key bindings). A click anywhere else closes the menu.
+- **Favourites:** the star left of an entry (pin types, Looks switches, Quests, update cap,
+  Dungeon Journal sync) puts it in the Favourites list, its own button on the map, where it works
+  the same, size and opacity sliders included.
+- A list taller than the screen scrolls with the mouse wheel.
 - Where zones overlap, the one under the pointer (or yours) is drawn on top, and WoW Forever's new
   zones go under the original ones.
 - Minimap button to show/hide the map.
@@ -73,8 +88,11 @@ starting point for characters that have none yet)
 - Ley lines (Alliance) and elemental convergences (Horde) for the Skyborne racial: about 700 of
   each, from Skyborne Leyline & Convergence Marker's list (places seen in play by its users, and
   Wowhead's).
-- Every category has its own toggle; one switch turns all pins off and back on.
-- Pin size adjustable.
+- Every category has its own toggle; one switch (and the eye button on the map) turns all pins off
+  and back on.
+- Pin size adjustable overall, and each type (other addons' too) has its own **size and opacity**:
+  the + by its entry in the Pins list opens its sliders right there. Pins grow as you zoom in,
+  up to 40 px (times the size sliders).
 
 ### Group pings
 - **Left Alt + left click** pings a spot for your party or raid; group members with CloudeMap see
@@ -105,7 +123,7 @@ All of these are optional and detected automatically. Their pins are listed unde
 
 | Addon | What CloudeMap does with it |
 |---|---|
-| **Questie** | Quest giver, available quest and objective pins. |
+| **Questie** | Quest giver, available quest and objective pins, and NPCs' walking paths (own toggle, the NPC's tooltip on hover, drawn for the same zones and zooms as the pins). |
 | **HandyNotes** | Pins from every plugin, one toggle per plugin. |
 | **GatherMate2** | Gathering nodes, one toggle per node type, own size slider. |
 | **RareScanner** | Rare pins and spawn areas, sized like RareScanner's own; its tooltip stays while hovered. |
@@ -116,8 +134,8 @@ All of these are optional and detected automatically. Their pins are listed unde
 
 Other addons can add their own pin categories through `_G.CloudeMap`, and plugins can draw on
 the map itself through `CloudeMap.Map` (map position, conversions, redraw, click and status
-callbacks, and a queue for what the game refuses during a fight; documented in Plugins.lua). Categories can set a minimum on-screen size so their pins
-stay visible zoomed right out.
+callbacks, and a queue for what the game refuses during a fight; documented in Plugins.lua). Categories can set a minimum and a
+maximum on-screen size, so their pins stay visible zoomed right out and don't swell up close.
 
 ## Slash commands
 
@@ -141,6 +159,8 @@ stay visible zoomed right out.
 ## Credits
 
 - Unexplored-area data: OpenMap contributors (MIT, see `Reveal.LICENSE.txt`).
+- Caves and insides: made with OpenMap's tools for reading the game's files (MIT, see
+  `CaveData.LICENSE.txt`); the pictures are the game's own minimap art.
 - Ley line and convergence positions: Skyborne Leyline & Convergence Marker by tr0tsky
   (MIT, curseforge.com/wow/addons/sllcm, see `Leylines.LICENSE.txt`).
 

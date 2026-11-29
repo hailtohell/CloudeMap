@@ -499,6 +499,7 @@ local function QuestieDone(st, lists, qm)
     end
     B.questie = qm and true or false
     B.qTaken = st.taken
+    if B.QuestiePathsRead then B.QuestiePathsRead(st.paths, st.nPaths, st.pathPins) end
     -- the icons in the hero's zone, looked at again every 5 s (B.QuestieZoneChanged)
     B.qZone = { map = st.heroMap, names = st.zoneNames, sig = nil }
 end
@@ -547,7 +548,7 @@ local function RebuildQuestie(known)
         end
     end
     local st = { names = 0, frames = 0, data = 0, unknownMap = 0, hidden = 0, noxy = 0, taken = 0, manual = 0, sample = nil, hash = 0,
-        heroMap = ns.HeroMap and ns.HeroMap(), zoneNames = {} }
+        heroMap = ns.HeroMap and ns.HeroMap(), zoneNames = {}, paths = {}, pathPins = {}, nPaths = 0 }
     B.qstat = st
     if qm then
         local function Take(frame, listID, name)
@@ -572,6 +573,20 @@ local function RebuildQuestie(known)
             if file then pin.texture = file else pin.color = { 1, 0.82, 0, 1 } end
             pin.qdata, pin.qlib, pin.name = data, lib, type(data.Name) == "string" and data.Name or "Questie"
             list[#list + 1] = pin
+            -- its NPC's walking paths (Questie 12.16 on: data.waypointPaths, one per patrol, shared
+            -- by the NPC's icons; a path counts for the icon that owns it) for QuestiePaths.lua
+            local wp = data.waypointPaths
+            if type(wp) == "table" then
+                for _, path in ipairs(wp) do
+                    if type(path) == "table" and path.owner == frame and type(path.route) == "string"
+                       and not st.paths[path.route] and type(path.points) == "table" then
+                        st.paths[path.route] = path
+                        st.pathPins[path.route] = pin               -- (its tooltip is the NPC's)
+                        pin.qcat = listID                           -- (and its rules, the category's)
+                        st.nPaths = st.nPaths + 1
+                    end
+                end
+            end
             -- what the read amounts to, cheaply: when it is the same as last time nothing is redrawn
             local h = st.hash
             h = (h * 31 + mapID * 7 + floor(frame.x * 100) * 13 + floor(frame.y * 100) * 17 + #listID) % 2147483647

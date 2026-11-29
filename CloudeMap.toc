@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: CloudeMap
 ## Notes: Lightweight seamless world map: continent art, parchment map and satellite modes, unexplored areas, player tracking. Shown at login, /cmap help lists the commands.
-## Version: 0.21.3
+## Version: 0.22.0
 ## Category: Map
 ## IconTexture: Interface\AddOns\CloudeMap\Gfx\CloudeMap
 ## SavedVariables: CloudeMapDB, StitchMapDB
@@ -21,4 +21,8 @@ DungeonJournal.lua
 LeyLineMap.lua
 Pings.lua
 Plugins.lua
+QuestiePaths.lua
+CaveData.lua
+Caves.lua
+Menus.lua
 CloudeMap.lua

@@ -657,6 +657,8 @@ do
         bgBtn.SetOn(bg.on)
         for _, b in ipairs({ ui.followBtn, ui.modeBtn }) do if on then b:Hide() else b:Show() end end
         if dj.on then pickBtn:Show() else pickBtn:Hide() end
+        -- (a map of ours or another's: each keeps its own button order, Menus.lua)
+        if ns.ToolMode then ns.ToolMode(on and "journal" or nil) end
         ui.tools.Layout()
         if on then
             ui.info:SetText("")
@@ -1039,6 +1041,10 @@ do
             horde and "Interface\\Icons\\INV_BannerPVP_01" or "Interface\\Icons\\INV_BannerPVP_02")
         bgBtn:Hide()
         for _, b in ipairs({ djBtn, pickBtn, bgBtn }) do t.tools.list[#t.tools.list + 1] = b end
+        -- (right-drag moves them too, and their place is kept: Menus.lua)
+        if ns.ToolAdd then
+            ns.ToolAdd(djBtn, "journal"); ns.ToolAdd(pickBtn, "journalPick"); ns.ToolAdd(bgBtn, "battleground")
+        end
         Style()
         -- the window closed: the menu goes; opened again: the mode carries on, drawn for the window's size
         t.frame:HookScript("OnHide", function() if pickMenu then pickMenu:Hide() end end)

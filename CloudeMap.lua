@@ -7,7 +7,7 @@ local tinsert, tremove, sort = table.insert, table.remove, table.sort
 -- Constants
 ---------------------------------------------------------------------------
 local CW, CH = 4096, 2731              -- world canvas, in canvas units
-local MAX_MAP, MAX_SAT = 24, 14        -- zoom limit in map mode / satellite mode
+local MAX_MAP, MAX_SAT = 84, 84        -- zoom limit in map mode / satellite mode (about the minimap's closest)
 local TILE_YARDS = 533.33333333        -- one ADT / minimap tile
 local DEF_W, DEF_H = 520, 340          -- default window size (small)
 local MIN_W, MIN_H = 300, 200
@@ -744,6 +744,7 @@ local function Build()
             BuildMini(n)
         end
     end
+    if ns.CaveBuild then ns.CaveBuild(conts, canvas, view) end      -- (Caves.lua: on the tiles' calibration)
     -- pins the game itself knows about (flight masters, dungeon entrances ...)
     if ns.pins then
         local ids = { conts = {}, zones = {} }
@@ -978,6 +979,16 @@ end
 -- the state of one pin pass, kept between passes (nothing is made anew on each redraw)
 tcache.ps = { used = 0 }
 -- the pins of one list, for UpdatePins (a function made once, not on every pass)
+-- whether a map's zone pins show right now (the rule DrawPins goes by, for drawings that go
+-- with pins: QuestiePaths.lua): continent-wide maps always, a zone or city while it is the one in
+-- detail, the city in focus, or uncovered
+function ns.ZonePinsShown(map)
+    local n, ps = map and byMap[map], tcache.ps
+    if not (n and ps) then return false end
+    if n.level and n.level < 2 then return true end
+    return n == ps.detail or n == ps.city or (n.alpha or 0) * (n.zoomA or 0) > 0.5
+end
+
 function tcache.DrawPins(c, list, sz)
     local ps, P = tcache.ps, ns.pins
     local detail, city, zf = ps.detail, ps.city, ps.zf
@@ -1022,10 +1033,25 @@ function tcache.DrawPins(c, list, sz)
                 end
                 -- (a pin can size itself from how wide its zone is on screen: RareScanner's spots)
                 -- (absolute: the same size at every zoom, by its own slider only: party members)
+                -- (the type's own size and opacity: Options -> Pins, the + by its entry)
+                local ls, la = 1, 1
+                if ns.PinLook then ls, la = ns.PinLook(c.id) end
+                if b.la ~= la then b.la = la; b:SetAlpha(la) end
                 local s = p.sizeFn and p.sizeFn(n.w * scale)
-                    or b.base * (c.absolute and 1 or zf) * (c.scaleKey and db[c.scaleKey] or 1)
+                if s then s = s * ls end
+                if not s then
+                    local k = (c.scaleKey and db[c.scaleKey] or 1) * ls
+                    s = b.base * (c.absolute and 1 or zf) * k
+                    -- (maxSize: a ceiling on screen, 40 unless the category says, so pins stop growing
+                    -- up close; the size sliders still move it, and a pin is never held under its own size)
+                    if not c.absolute then
+                        local u = (db.pinSize or 1) * k
+                        local cap = max((c.maxSize or 40) * u, b.base * u)
+                        if s > cap then s = cap end
+                    end
+                end
                 -- (minSize: a floor on screen, so a category stays visible zoomed right out)
-                if c.minSize and s < c.minSize then s = c.minSize end
+                if c.minSize and s < c.minSize * ls then s = c.minSize * ls end
                 if b.sz ~= s then b.sz = s; b:SetSize(s, s) end
                 -- (a pin can sit a few pixels off its point, dx right / dy up: Spy's enemies, kept
                 -- clear of the hero's arrow they were seen from); anchored again only when it moved
@@ -1071,6 +1097,9 @@ end
 local function UpdatePins()
     local P = ns.pins
     if not (P and pinsFrame) then return end
+    -- (the pins button: all of them hidden, and none worked out while they are)
+    pinsFrame:SetShown(not db.pinsOff)
+    if db.pinsOff then return end
     local ps = tcache.ps
     ps.used = 0
     -- the zone in detail: the focus (map mode), or the zone in the middle of the view (satellite)
@@ -1221,6 +1250,7 @@ local function Update()
     end
     if t0 then ns.prof.Add("draw: zone labels", debugprofilestop() - t0) end
     T("draw: pins (all)", UpdatePins)
+    if ns.CaveRefresh then ns.CaveRefresh() end         -- (Caves.lua: a new mode, or a new zoom)
 end
 
 ---------------------------------------------------------------------------
@@ -1459,6 +1489,7 @@ local function UpdateFocus(dt)
     local pointer = view:IsMouseOver() or drag ~= nil
     if pointer then cx, cy = CursorInView() else cx, cy = VW / 2, VH / 2 end
     local px, py = (cx - ox) / scale, (cy - oy) / scale
+    if ns.CaveUpdate then ns.CaveUpdate(view:IsMouseOver(), px, py, plX, plY, scale) end   -- (Caves.lua)
     -- not following: only the pointer uncovers a map. With the pointer elsewhere, what is shown stays
     -- (the middle of the window decides nothing, so dragging the map does not uncover what passes it)
     local hold = not pointer and not (following and plX)
@@ -2108,7 +2139,7 @@ end
 -- Quest areas: how the quests that are not the active one are drawn (the button cycles)
 local QM = {
     next = { dim = "tracked", tracked = "dim" },
-    label = { dim = "Quests: all, others dimmed", tracked = "Quests: tracked only" },
+    label = { dim = "Quests: all", tracked = "Quests: tracked" },
     tip = { dim = "Quest areas: the tracked quest as on the game's map, the others dimmed",
             tracked = "Quest areas: only the tracked quest" },
 }
@@ -2137,7 +2168,7 @@ end
 
 
 ---------------------------------------------------------------------------
--- The lists beside the Options menu (Pins, Quest areas, Pings) share one look: the Pins list's.
+-- The lists beside the Options menu (Pins, Pings) share one look: the Pins list's.
 -- A dark panel; rows 20 high with a faint highlight; a checkbox for what can be on or off, a
 -- round button for one choice of several, a gold heading over a group; ticked text white,
 -- unticked grey. ns.MenuPanel() makes the panel, ns.FillMenu(panel, items) lays out its rows:
@@ -2162,9 +2193,11 @@ function ns.MenuPanel()
     f:SetClampedToScreen(true)                      -- a list never runs off the screen
     f:Hide()
     f.rows = {}
+    if ns.ScrollBody then ns.ScrollBody(f) end      -- (Menus.lua: taller than the screen, it scrolls)
     return f
 end
 function ns.FillMenu(m, items)
+    local body = m.body or m                        -- (a list that scrolls: its rows go on its body)
     local function Value(v) if type(v) == "function" then return v() end return v end
     local function Paint(row)
         local it = row.item
@@ -2172,16 +2205,20 @@ function ns.FillMenu(m, items)
         row.label:SetText(Value(it.text))
         if it.kind == "head" then
             row.label:SetTextColor(1, 0.82, 0)
+        elseif it.kind == "action" then
+            row.label:SetTextColor(1, 1, 1)
         else
             row.label:SetTextColor(on and 1 or 0.6, on and 1 or 0.6, on and 1 or 0.6)
             if on then row.check:Show() else row.check:Hide() end
         end
     end
-    local y, widest = -8, 150
+    local y, widest = -4, 120
+    m.placed = m.placed or {}
+    wipe(m.placed)
     for i, it in ipairs(items) do
         local row = m.rows[i]
         if not row then
-            row = CreateFrame("Button", nil, m)
+            row = CreateFrame("Button", nil, body)
             local hl = row:CreateTexture(nil, "HIGHLIGHT")
             hl:SetAllPoints()
             hl:SetColorTexture(1, 1, 1, 0.08)
@@ -2212,15 +2249,18 @@ function ns.FillMenu(m, items)
         row.item = it
         local head = it.kind == "head"
         row:ClearAllPoints()
-        if head and i > 1 then y = y - 4 end
-        row:SetPoint("TOPLEFT", m, "TOPLEFT", 4, y)
-        row:SetPoint("TOPRIGHT", m, "TOPRIGHT", -4, y)
-        row:SetHeight(head and 16 or 20)
+        if head and i > 1 then y = y - 2 end
+        row:SetPoint("TOPLEFT", body, "TOPLEFT", 4, y)
+        row:SetPoint("TOPRIGHT", body, "TOPRIGHT", -4, y)
+        row:SetHeight(head and 16 or 18)
         row:EnableMouse(not head)
         row.label:ClearAllPoints()
-        if head then
+        -- (a star left of the entry: Favourites, Menus.lua)
+        local pad = (it.fav and ns.SetStar) and 18 or 0
+        if ns.SetStar then ns.SetStar(row, it.fav, 4) end
+        if head or it.kind == "action" then
             row.box:Hide(); row.check:Hide()
-            row.label:SetPoint("LEFT", 8, 0)
+            row.label:SetPoint("LEFT", 8 + pad, 0)
         else
             local radio = it.kind == "radio"
             row.box:SetTexture(radio and "Interface\\Buttons\\UI-RadioButton" or "Interface\\Buttons\\UI-CheckBox-Up")
@@ -2232,16 +2272,26 @@ function ns.FillMenu(m, items)
                 row.box:SetSize(18, 18); row.check:SetSize(18, 18)
                 row.box:SetTexCoord(0, 1, 0, 1); row.check:SetTexCoord(0, 1, 0, 1)
             end
+            row.box:ClearAllPoints()
+            row.box:SetPoint("LEFT", 6 + pad, 0)
             row.box:Show()
             row.label:SetPoint("LEFT", row.box, "RIGHT", radio and 6 or 4, 0)
         end
         Paint(row)
         row:Show()
-        widest = max(widest, (row.label:GetStringWidth() or 0) + (head and 24 or 40))
-        y = y - (head and 18 or 20)
+        widest = max(widest, (row.label:GetStringWidth() or 0) + (head and 24 or it.kind == "action" and 24 or 40) + pad + (it.look and 18 or 0))
+        y = y - (head and 16 or 18)
+        -- (a pin type: its + and, open, its size and opacity sliders under it, as in the Pins list)
+        if it.look and ns.LookRow then
+            local eh, ew = ns.LookRow(row, body, it.look, y, 48, m.placed, function() ns.FillMenu(m, items) end)
+            y, widest = y - eh, max(widest, ew)
+        elseif ns.NoLookRow then
+            ns.NoLookRow(row)
+        end
     end
+    if ns.LookDone then ns.LookDone(body, m.placed) end
     for i = #items + 1, #m.rows do m.rows[i]:Hide() end
-    m:SetSize(widest + 8, -y + 6)
+    if m.body then ns.FitScroll(m, widest + 4, -y + 4) else m:SetSize(widest + 4, -y + 4) end
 end
 
 ---------------------------------------------------------------------------
@@ -2251,151 +2301,13 @@ end
 ---------------------------------------------------------------------------
 local menuRows, menuRev = { sub = {} }, -1
 
+-- (the list itself is made by Menus.lua's ns.PinMenuFill: entries, their size and opacity
+-- sliders, the addons list, scrolling)
 local function RefreshMenu()
     local P = ns.pins
-    if not (pinMenu and P) then return end
-    local function Row(list, i, parent)
-        local row = list[i]
-        if row then return row end
-        row = CreateFrame("Button", nil, parent)
-        row:SetHeight(20)
-        local hl = row:CreateTexture(nil, "HIGHLIGHT")
-        hl:SetAllPoints()
-        hl:SetColorTexture(1, 1, 1, 0.08)
-        row.box = row:CreateTexture(nil, "ARTWORK")
-        row.box:SetSize(18, 18)
-        row.box:SetPoint("LEFT", 6, 0)
-        row.box:SetTexture("Interface\\Buttons\\UI-CheckBox-Up")
-        row.check = row:CreateTexture(nil, "OVERLAY")
-        row.check:SetSize(18, 18)
-        row.check:SetPoint("CENTER", row.box, "CENTER", 0, 0)
-        row.check:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
-        row.label = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        row:SetScript("OnClick", function(self)
-            if self.open then self.open() return end
-            if self.all then P.SetAllOff(not P.AllOff()); RefreshMenu() return end
-            if not self.id then return end
-            if P.AllOff() then P.SetTemp(self.id, not P.IsTemp(self.id))     -- shown for now, the saved choice untouched
-            else P.SetEnabled(self.id, not P.IsChecked(self.id)) end
-            RefreshMenu()
-        end)
-        row:SetScript("OnEnter", function(self)
-            local sub = menuRows.panel
-            if self.open then self.open() elseif sub and self:GetParent() == pinMenu then sub:Hide() end
-        end)
-        list[i] = row
-        return row
-    end
-    -- kind: "pin" (a checkbox), "all" (the switch for every pin), "head" (an addon's name),
-    -- "more" (opens the addons list). With every pin off, the ticks are the ones shown for now
-    -- (the saved choices wait, untouched, for all to be switched back on).
-    local allOff = P.AllOff()
-    local function Put(row, parent, y, kind, id, text, indent)
-        row.id, row.open, row.all = kind == "pin" and id or nil, nil, kind == "all" or nil
-        row:ClearAllPoints()
-        row:SetPoint("TOPLEFT", parent, "TOPLEFT", 4, y)
-        row:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -4, y)
-        row:SetHeight(kind == "head" and 16 or (kind == "all" and allOff) and 30 or 20)
-        row.label:ClearAllPoints()
-        row:EnableMouse(kind ~= "head")
-        if kind == "pin" or kind == "all" then
-            row.box:SetPoint("LEFT", 6 + (indent or 0), 0)
-            row.box:Show()
-            row.label:SetPoint("LEFT", row.box, "RIGHT", 4, 0)
-            local on = kind == "all" and not allOff or (kind == "pin" and (allOff and P.IsTemp(id) or not allOff and P.IsChecked(id)))
-            if on then row.check:Show() else row.check:Hide() end
-            if kind == "pin" and allOff and on then row.label:SetTextColor(0.6, 0.85, 1)       -- shown for now
-            else row.label:SetTextColor(on and 1 or 0.6, on and 1 or 0.6, on and 1 or 0.6) end
-        else
-            row.box:Hide(); row.check:Hide()
-            row.label:SetPoint("LEFT", 8, 0)
-            if kind == "head" then row.label:SetTextColor(1, 0.82, 0) else row.label:SetTextColor(1, 1, 1) end
-        end
-        row.label:SetText(text)
-        row.label:SetJustifyH("LEFT")
-        row:Show()
-        return (row.label:GetStringWidth() or 0) + (kind == "pin" and 40 + (indent or 0) or 24)
-    end
-    local function Label(c, short)
-        local name = c.name
-        if short and c.addon and name:sub(1, #c.addon + 2) == c.addon .. ": " then name = name:sub(#c.addon + 3) end
-        return c.noCount and name or ("%s |cff888888(%d)|r"):format(name, #c.pins)
-    end
-
-    -- the main list, under the switch for every pin
-    local y, widest, n = -8, 150, 1
-    widest = max(widest, Put(Row(menuRows, 1, pinMenu), pinMenu, y, "all", nil,
-        allOff and "All pins |cff888888(off: tick any to show just those for now;\nyour saved choices come back when this is on)|r" or "All pins"))
-    y = y - (allOff and 34 or 24)
-    local addons, byAddon = {}, {}
-    for _, id in ipairs(P.order) do
-        local c = P.cats[id]
-        if c.addon then
-            if not byAddon[c.addon] then byAddon[c.addon] = {}; addons[#addons + 1] = c.addon end
-            local t = byAddon[c.addon]
-            t[#t + 1] = id
-        else
-            n = n + 1
-            widest = max(widest, Put(Row(menuRows, n, pinMenu), pinMenu, y, "pin", id, Label(c)))
-            y = y - 20
-        end
-    end
-    local more
-    if #addons > 0 then
-        n = n + 1
-        more = Row(menuRows, n, pinMenu)
-        widest = max(widest, Put(more, pinMenu, y - 4, "more", nil, "Other addons   >"))
-        y = y - 24
-    end
-    for i = n + 1, #menuRows do menuRows[i]:Hide() end
-    pinMenu:SetSize(widest + 8, -y + 8)
+    if not (pinMenu and P and ns.PinMenuFill) then return end
+    ns.PinMenuFill(pinMenu, menuRows, RefreshMenu)
     menuRev = P.menuRev
-
-    -- the addons list, beside its entry: to the right if the screen has room, else to the left
-    local sub = menuRows.panel
-    if not more then if sub then sub:Hide() end return end
-    if not sub then
-        sub = CreateFrame("Frame", nil, pinMenu)
-        sub:SetFrameStrata("DIALOG")
-        sub:SetFrameLevel(pinMenu:GetFrameLevel() + 10)
-        sub:SetClampedToScreen(true)
-        sub:EnableMouse(true)
-        local bg = sub:CreateTexture(nil, "BACKGROUND")
-        bg:SetAllPoints()
-        bg:SetColorTexture(0.05, 0.05, 0.07, 0.95)
-        ns.SkinPanel(sub, bg)
-        sub:Hide()
-        menuRows.panel = sub
-    end
-    table.sort(addons)
-    local sy, sw, k = -6, 150, 0
-    for _, name in ipairs(addons) do
-        local ids = byAddon[name]
-        if #ids > 1 then
-            k = k + 1
-            sw = max(sw, Put(Row(menuRows.sub, k, sub), sub, sy, "head", nil, name))
-            sy = sy - 16
-        end
-        for _, id in ipairs(ids) do
-            k = k + 1
-            sw = max(sw, Put(Row(menuRows.sub, k, sub), sub, sy, "pin", id, Label(P.cats[id], #ids > 1), #ids > 1 and 10 or 0))
-            sy = sy - 20
-        end
-        sy = sy - 4
-    end
-    for i = k + 1, #menuRows.sub do menuRows.sub[i]:Hide() end
-    sub:SetSize(sw + 8, -sy + 4)
-    more.open = function()
-        local es = pinMenu:GetEffectiveScale()
-        local room = (UIParent:GetRight() or 0) * UIParent:GetEffectiveScale() - (pinMenu:GetRight() or 0) * es
-        sub:ClearAllPoints()
-        if room >= (sub:GetWidth() + 6) * es then
-            sub:SetPoint("TOPLEFT", more, "TOPRIGHT", 8, 4)
-        else
-            sub:SetPoint("TOPRIGHT", more, "TOPLEFT", -8, 4)
-        end
-        sub:Show()
-    end
 end
 
 local function TogglePinMenu()
@@ -2446,14 +2358,12 @@ end
 -- A context menu: the Options list, and every entry of it that has more to choose opens its own
 -- list beside it (to the left: the menu hangs from the right end of the title bar).
 local function CreateOptions(anchor)
-    local questMenu
     -- the sliders (opacity and sizes): a list of their own, in the lists' common look
     local sizeMenu = ns.MenuPanel()
     -- one list beside the menu at a time (keep: the one about to open)
     local function CloseSubs(keep)
         if sizeMenu ~= keep then sizeMenu:Hide() end
         if pinMenu and pinMenu ~= keep then pinMenu:Hide() end
-        if questMenu and questMenu ~= keep then questMenu:Hide() end
     end
     local optBtn = MakeButton(anchor, "Options", 52, function()
         if optMenu:IsShown() then
@@ -2485,9 +2395,9 @@ local function CreateOptions(anchor)
 
     -- a labelled slider; set() stores the value, text() names it
     local function Slider(lo, hi, step, value, set, text)
-        local label = sizeMenu:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        local label = sizeMenu.body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         label:SetText(text(value))
-        local s = CreateFrame("Slider", nil, sizeMenu)
+        local s = CreateFrame("Slider", nil, sizeMenu.body)
         s:SetOrientation("HORIZONTAL")
         s:SetSize(180, 14)
         s.label = label
@@ -2543,10 +2453,12 @@ local function CreateOptions(anchor)
         local es = optMenu:GetEffectiveScale()
         local room = (UIParent:GetRight() or 0) * UIParent:GetEffectiveScale() - (optMenu:GetRight() or 0) * es
         sub:ClearAllPoints()
-        if room >= (sub:GetWidth() + 6) * es then
-            sub:SetPoint("TOPLEFT", entry, "TOPRIGHT", 12, 4)
+        -- (against the menu's edge, no gap, its top level with the entry's)
+        local dy = ((entry:GetTop() or 0) - (optMenu:GetTop() or 0)) + 4
+        if room >= sub:GetWidth() * es then
+            sub:SetPoint("TOPLEFT", optMenu, "TOPRIGHT", 0, dy)
         else
-            sub:SetPoint("TOPRIGHT", entry, "TOPLEFT", -12, 4)
+            sub:SetPoint("TOPRIGHT", optMenu, "TOPLEFT", 0, dy)
         end
     end
 
@@ -2559,17 +2471,25 @@ local function CreateOptions(anchor)
         end
         -- only with the Dungeon Journal around: whether its window and ours follow each other
         if not optMenu.djRow and type(_G.ForeverDungeonJournal_NS) == "table" then
-            local row = MakeButton(optMenu, "", 180, function()
+            local function Flip()
                 if db.djSync == false then db.djSync = nil else db.djSync = false end
                 optMenu.djRow.Show_()
                 Layout()
-            end, function()
+            end
+            local function Tip()
                 return "Dungeon Journal sync: " .. (db.djSync == false and "off" or "on")
                     .. ".\nOn: a dungeon or floor picked in the journal's map is shown in CloudeMap's, and one picked here is shown in the journal."
                     .. "\nOff: the two maps are independent."
-            end)
+            end
+            local row = MakeButton(optMenu, "", 180, Flip, Tip)
             row.text:ClearAllPoints()
-            row.text:SetPoint("LEFT", 6, 0)
+            row.text:SetPoint("LEFT", 24, 0)
+            row.starPad = 18
+            if ns.Fav then
+                ns.Fav.Register("opt:dj", { kind = "action", tip = Tip, click = Flip,
+                    text = function() return "Dungeon Journal sync: " .. (db.djSync == false and "|cff999999off|r" or "|cff40d040on|r") end })
+                ns.SetStar(row, "opt:dj", 4)
+            end
             function row.Show_()
                 row.text:SetText("Dungeon Journal sync: " .. (db.djSync == false and "|cff999999off|r" or "|cff40d040on|r"))
             end
@@ -2578,27 +2498,33 @@ local function CreateOptions(anchor)
             optMenu.djRow = row
             items[#items + 1] = row
         end
+        -- the shortcut below every other entry (the Dungeon Journal's row joins later)
+        local kb = optMenu.keyBtn
+        if kb and items[#items] ~= kb then
+            for i, it in ipairs(items) do if it == kb then table.remove(items, i) break end end
+            items[#items + 1] = kb
+        end
         -- one column of rows the same width: the entries that open a list first (Looks,
-        -- Pins, Quest areas, Pings), then the switches (update cap, Dungeon Journal sync)
+        -- Pins, Pings), then the switches (quests, update cap, Dungeon Journal sync)
         -- the rows as wide as the longest text needs, the menu as wide as the rows
         local widest = 0
         for _, it in ipairs(items) do
-            if it.text then widest = max(widest, it.text:GetStringWidth() or 0) end
+            if it.text then widest = max(widest, (it.text:GetStringWidth() or 0) + (rawget(it, "starPad") or 0)) end
         end
-        widest = floor(widest + 16 + 0.5)
+        widest = floor(widest + 12 + 0.5)
         for _, it in ipairs(items) do it:SetWidth(widest) end
-        optMenu:SetWidth(widest + 20)
-        local y = -8
+        optMenu:SetWidth(widest + 8)
+        local y = -4
         for pass = 1, 2 do
             for _, it in ipairs(items) do
                 if (pass == 1) == (rawget(it, "list") == true) then
                     it:ClearAllPoints()
-                    it:SetPoint("TOPLEFT", optMenu, "TOPLEFT", 10, y)
-                    y = y - 24
+                    it:SetPoint("TOPLEFT", optMenu, "TOPLEFT", 4, y)
+                    y = y - (it:GetHeight() or 20) - 2
                 end
             end
         end
-        optMenu:SetHeight(-y + 4)
+        optMenu:SetHeight(-y + 2)
     end
     optMenu:SetScript("OnShow", Layout)
     -- a click anywhere else (the game world, another window) closes the menu and its lists. The
@@ -2606,13 +2532,13 @@ local function CreateOptions(anchor)
     local watch = CreateFrame("Frame")
     local function Ours(f)                          -- the menu, its button or one of its lists
         return f and (f == optMenu or f == optBtn or f == sizeMenu or f == pinMenu
-            or f == questMenu or f == menuRows.panel)
+            or f == menuRows.panel)
     end
     watch:SetScript("OnEvent", function()
         if not optMenu:IsShown() then return end
         -- (lists not made yet are nil: check each by itself, not with ipairs, which stops at a nil)
-        local lists = { optMenu, optBtn, sizeMenu, pinMenu, questMenu, menuRows.panel }
-        for i = 1, 6 do
+        local lists = { optMenu, optBtn, sizeMenu, pinMenu, menuRows.panel }
+        for i = 1, 5 do
             local f = lists[i]
             if f and f:IsVisible() and f:IsMouseOver() then return end
         end
@@ -2631,7 +2557,7 @@ local function CreateOptions(anchor)
     optMenu.Layout = Layout
     -- the sliders' list: a label over each slider
     -- the switches under the sliders, in the lists' common look (ns.FillMenu)
-    local switches = CreateFrame("Frame", nil, sizeMenu)
+    local switches = CreateFrame("Frame", nil, sizeMenu.body)
     switches.rows = {}
     local switchItems = {
         { kind = "check", text = "Vanilla style", on = function() return db.vanilla == true end,
@@ -2646,22 +2572,37 @@ local function CreateOptions(anchor)
               db.revealAll = (db.revealAll ~= true) or nil
               if ns.pins and ns.pins.onChange then ns.pins.onChange() end
           end },
+        -- satellite: a cave's or mine's own minimap while you are inside it or the pointer is over it
+        { kind = "check", text = "Satellite: caves and mines", on = function() return not db.noCaves end,
+          tip = "On: a cave, mine or crypt shows the game's minimap of its inside while you are in it\nor the pointer is over it (satellite view only). Ironforge and the Undercity too, while you are inside.",
+          click = function()
+              db.noCaves = (db.noCaves ~= true) or nil
+              if ns.CaveRefresh then ns.CaveRefresh() end
+          end },
     }
+    -- the map's buttons in its corner: shown only with the pointer near them, unless this is on
+    switchItems[#switchItems + 1] = { kind = "check", text = "Always show the map's buttons", on = function() return db.toolsAlways == true end,
+        tip = "Off: the buttons in the map's corner show when the pointer comes near them.\nOn: they are always there.",
+        click = function() db.toolsAlways = (db.toolsAlways ~= true) or nil end }
+    -- (each can be starred into the Favourites list, Menus.lua)
+    for i, key in ipairs({ "vanilla", "fade", "revealAll", "caves", "tools" }) do
+        if switchItems[i] and ns.Fav then ns.Fav.Register("look:" .. key, switchItems[i]) end
+    end
     local function SizeLayout()
         local y = -8
         for _, it in ipairs(sliders) do
             it.label:ClearAllPoints()
-            it.label:SetPoint("TOPLEFT", sizeMenu, "TOPLEFT", 12, y)
+            it.label:SetPoint("TOPLEFT", sizeMenu.body, "TOPLEFT", 12, y)
             it:ClearAllPoints()
-            it:SetPoint("TOPLEFT", sizeMenu, "TOPLEFT", 12, y - 18)
+            it:SetPoint("TOPLEFT", sizeMenu.body, "TOPLEFT", 12, y - 18)
             y = y - 42
         end
         ns.FillMenu(switches, switchItems)
         switches:ClearAllPoints()
-        switches:SetPoint("TOPLEFT", sizeMenu, "TOPLEFT", 0, y + 4)
+        switches:SetPoint("TOPLEFT", sizeMenu.body, "TOPLEFT", 0, y + 4)
         local w = max(204, switches:GetWidth())
         switches:SetWidth(w)
-        sizeMenu:SetSize(w, -y + switches:GetHeight() - 2)
+        ns.FitScroll(sizeMenu, w, -y + switches:GetHeight() - 2)
     end
 
 
@@ -2691,38 +2632,54 @@ local function CreateOptions(anchor)
         Beside(pinMenu, pinsBtn)
     end)
 
-    local questRows = {}
-    local questEntry
-    questEntry = Entry("Quest areas", function()
-        if questMenu and questMenu:IsShown() then questMenu:Hide() return end
-        CloseSubs(questMenu)
-        if not questMenu then
-            questMenu = ns.MenuPanel()
-            for _, mode in ipairs({ "dim", "tracked" }) do
-                questRows[#questRows + 1] = { kind = "radio", text = QM.label[mode], tip = QM.tip[mode],
-                    on = function() return (db.blobMode or "dim") == mode end, click = function() SetQuestMode(mode) end }
-            end
-        end
-        ns.FillMenu(questMenu, questRows)
-        Beside(questMenu, questEntry)
-        questMenu:Show()
-    end)
+    -- quest areas: all of them (the others dimmed) or only the tracked one; each click steps to
+    -- the other (a switch row, as the update cap)
+    local function QuestText()
+        return "Quests: |cff40d040" .. ((db.blobMode or "dim") == "tracked" and "tracked" or "all") .. "|r"
+    end
+    local function StepQuests()
+        SetQuestMode(QM.next[db.blobMode or "dim"] or "dim")
+        optMenu.questBtn.text:SetText(QuestText())
+        optMenu.Layout()
+    end
+    local function QuestTip()
+        return (QM.tip[db.blobMode or "dim"] or "") .. ".\nClick: " .. QM.label[QM.next[db.blobMode or "dim"] or "dim"] .. "."
+    end
+    local questBtn = MakeButton(optMenu, "", 180, StepQuests, QuestTip)
+    questBtn.text:ClearAllPoints()
+    questBtn.text:SetPoint("LEFT", 24, 0)
+    questBtn.text:SetText(QuestText())
+    questBtn.full, questBtn.starPad = true, 18
+    optMenu.questBtn = questBtn
+    items[#items + 1] = questBtn
+    if ns.Fav then
+        ns.Fav.Register("opt:quests", { kind = "action", tip = QuestTip, click = StepQuests, text = QuestText })
+        ns.SetStar(questBtn, "opt:quests", 4)
+    end
     -- the update cap: off, 60 or 30 times a second; each click moves to the next (a switch row,
     -- worded as the Dungeon Journal sync one)
     local function ShowCap(b)
         b.text:SetText("Update cap: " .. (db.cap and ("|cff40d040" .. db.cap .. " Hz|r") or "|cff999999off|r"))
     end
-    local hzBtn = MakeButton(optMenu, "", 180, function()
+    local function CycleCap()
         db.cap = (db.cap == nil and 60) or (db.cap == 60 and 30) or nil
         ShowCap(optMenu.hzBtn)
         optMenu.Layout()                -- (the text's length changed)
-    end, function()
+    end
+    local function CapTip()
         local now = db.cap and ("on, at most %d times a second"):format(db.cap) or "off, every frame"
         return "Map update cap: " .. now .. ".\nClick: " .. (db.cap == nil and "60 Hz" or db.cap == 60 and "30 Hz" or "off")
             .. ".\nLess work at high frame rates; 30 Hz is the lightest, with slightly less smooth movement."
-    end)
+    end
+    local hzBtn = MakeButton(optMenu, "", 180, CycleCap, CapTip)
     hzBtn.text:ClearAllPoints()
-    hzBtn.text:SetPoint("LEFT", 6, 0)
+    hzBtn.text:SetPoint("LEFT", 24, 0)
+    hzBtn.starPad = 18
+    if ns.Fav then
+        ns.Fav.Register("opt:cap", { kind = "action", tip = CapTip, click = CycleCap,
+            text = function() return "Update cap: " .. (db.cap and ("|cff40d040" .. db.cap .. " Hz|r") or "|cff999999off|r") end })
+        ns.SetStar(hzBtn, "opt:cap", 4)
+    end
     hzBtn.full = true
     ShowCap(hzBtn)
     optMenu.hzBtn = hzBtn
@@ -2761,10 +2718,12 @@ local function CreateOptions(anchor)
     keyBtn.full = true
     ShowKey(keyBtn)
     optMenu.keyBtn = keyBtn
-    items[#items + 1] = keyBtn
+    items[#items + 1] = keyBtn                      -- (kept last: Layout moves it below rows added later)
     optMenu:HookScript("OnHide", function() if SC.Catching() then SC.Stop() end end)
-    function ns.menuRefresh()
-        if questMenu and questMenu:IsShown() then ns.FillMenu(questMenu, questRows) end
+    function ns.menuRefresh()                       -- (the quest mode changed: /cmap quests)
+        questBtn.text:SetText(QuestText())
+        if optMenu:IsShown() then optMenu.Layout() end
+        if ns.Fav and ns.Fav.menu and ns.Fav.menu:IsShown() then ns.Fav.Fill() end
     end
     Layout()
     ApplyAlpha()
@@ -2850,19 +2809,26 @@ function ns.ChromeFade(frame, bar, barBg, close, grip, tools, bigBtn)
     bar:HookScript("OnDragStart", Busy); bar:HookScript("OnDragStop", Free)
     grip:HookScript("OnMouseDown", Busy); grip:HookScript("OnMouseUp", Free)
     local fader = CreateFrame("Frame", nil, frame)
+    local ta = 1                                        -- the map's buttons: shown this much
     fader:SetScript("OnUpdate", function(_, dt)
         -- (Options -> Looks -> Fade the frame, off: it stays as it is)
-        local want = db.noFade or busy or frame:IsMouseOver() or (optMenu and optMenu:IsShown())
+        local menu = optMenu and optMenu:IsShown()
+        local want = db.noFade or busy or frame:IsMouseOver() or menu
+        local na = a
         if want then
             away = 0
-            if a >= 1 then return end
-            a = math.min(1, a + dt * 6)                 -- back in about 0.15 s
+            na = math.min(1, a + dt * 6)                -- back in about 0.15 s
         else
             away = away + dt
-            if a <= 0 or away < 0.5 then return end     -- half a second before it starts going
-            a = math.max(0, a - dt * 2)                 -- gone in half a second
+            if away >= 0.5 then na = math.max(0, a - dt * 2) end   -- after half a second, gone in half a second
         end
-        for _, p in ipairs(parts) do p:SetAlpha(a) end
+        -- the map's buttons: only with the pointer near them or a menu of theirs open (Looks: or always)
+        local tw = (db.toolsAlways or menu or not ns.ToolsNear or ns.ToolsNear(tools)) and 1 or 0
+        local nt = (tw > ta and math.min(1, ta + dt * 8)) or (tw < ta and math.max(0, ta - dt * 3)) or ta
+        if na == a and nt == ta then return end
+        a, ta = na, nt
+        for _, p in ipairs(parts) do if p ~= tools then p:SetAlpha(a) end end
+        tools:SetAlpha(a * ta)
     end)
 end
 
@@ -3014,7 +2980,23 @@ local function CreateUI()
         "Follow: keep the map on your hero. Click it again after switching it off to come back to the hero.",
         "Interface\\Icons\\Ability_Tracking")
     StyleFollow()
-    tools.list = { options, modeBtn, followBtn }
+    -- every pin on or off at once (each category keeps its own switch in the Pins list)
+    local allPins
+    allPins = MakeButton(tools, "", 22, function()
+            db.pinsOff = (db.pinsOff ~= true) or nil
+            allPins.SetOn(not db.pinsOff)
+            dirty, tcache.pan = true, false
+        end,
+        function() return db.pinsOff and "Show the pins" or "Hide all pins" end,
+        "Interface\\Icons\\Spell_Holy_MindVision")
+    allPins.SetOn(not db.pinsOff)
+    -- the Favourites list: the entries starred in Options (Menus.lua)
+    local favBtn
+    favBtn = MakeButton(tools, "", 22, function() if ns.Fav then ns.Fav.Toggle_(favBtn) end end,
+        "Favourites: the entries you starred in Options.\nRight-drag any of these buttons to change their order.",
+        "Interface\\Icons\\Spell_Arcane_StarFire")
+    favBtn.SetOn(true)
+    tools.list = { options, favBtn, allPins, modeBtn, followBtn }
     function tools.Layout()
         local x, h = 0, 22
         for _, b in ipairs(tools.list) do
@@ -3029,6 +3011,11 @@ local function CreateUI()
         tools:SetHeight(h)                                      -- (round vanilla buttons are larger)
     end
     tools.Layout()
+    -- right-drag a button along the row: another order, kept (Menus.lua)
+    if ns.ToolOrder then
+        ns.ToolOrder(tools, { [options] = "options", [favBtn] = "favourites", [allPins] = "pins",
+            [modeBtn] = "mode", [followBtn] = "follow" })
+    end
     ns.Skin(function() tools.Layout() end)                      -- (their size changes with the style)
 
     -- where the pointer is: top right inside the map, on a faint box, only while there is something to say
@@ -3417,6 +3404,7 @@ SlashCmdList.CLOUDEMAP = function(msg)
     if msg == "debug" or msg == "status" then
         ns.capture = {}
         Debug()
+        if ns.CaveStatus then Say(ns.CaveStatus()) end
         local text = table.concat(ns.capture, "\n")
         ns.capture = nil
         if ns.ShowCopy then ns.ShowCopy(text) end

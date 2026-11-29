@@ -11,6 +11,7 @@
 --       minScale = 0.3,                     -- map zoom (title bar) below which it is hidden
 --       size     = 18,                      -- icon size in screen pixels
 --       minSize  = 12,                      -- never smaller than this, however far out the map is zoomed
+--       maxSize  = 40,                      -- never larger than this up close (40 when not given; times the size sliders)
 --       atlas    = "...", texture = "...",  -- default icon, a pin can bring its own
 --       texCoord = { l, r, t, b },
 --       order    = 100,                     -- position in the menu (lower first)
@@ -121,7 +122,7 @@ function P.RegisterCategory(id, def)
         P.cats[id] = c
         P.order[#P.order + 1] = id
     end
-    for _, k in ipairs({ "name", "default", "minScale", "size", "atlas", "texture", "texCoord", "order", "color", "always", "noCount", "scaleKey", "addon", "bulk", "absolute", "minSize" }) do
+    for _, k in ipairs({ "name", "default", "minScale", "size", "atlas", "texture", "texCoord", "order", "color", "always", "noCount", "scaleKey", "addon", "bulk", "absolute", "minSize", "maxSize" }) do
         if def[k] ~= nil then c[k] = def[k] end
     end
     SortOrder()
