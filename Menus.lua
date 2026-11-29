@@ -231,6 +231,34 @@ function ns.LookDone(parent, placed)
     for _, l in pairs(lookCache[parent] or {}) do if not placed[l] then HideLook(l) end end
 end
 
+-- A slider entry in a FillMenu list (a Looks slider starred into Favourites): one per item and
+-- list, its name and value at x, the bar at the row's right. Returns the width it needs.
+local sliderCache = {}
+function ns.SliderRow(row, parent, it, x, placed)
+    local byItem = sliderCache[parent]
+    if not byItem then byItem = {}; sliderCache[parent] = byItem end
+    local sl = byItem[it]
+    if not sl then
+        sl = MiniSlider(parent, it.lo, it.hi, it.step, it.get, it.set, it.text)
+        byItem[it] = sl
+    end
+    placed[sl] = true
+    sl.label:ClearAllPoints()
+    sl.label:SetPoint("LEFT", row, "LEFT", x, 0)
+    sl:ClearAllPoints()
+    sl:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+    sl:SetFrameLevel(row:GetFrameLevel() + 2)
+    sl.Sync()
+    sl:Show(); sl.label:Show()
+    return x + (sl.label:GetStringWidth() or 0) + 16 + 110 + 10
+end
+
+function ns.SliderDone(parent, placed)
+    for _, sl in pairs(sliderCache[parent] or {}) do
+        if not placed[sl] then sl:Hide(); sl.label:Hide() end
+    end
+end
+
 function ns.PinMenuFill(pinMenu, rows, refresh)
     local P = ns.pins
     if not (pinMenu and P) then return end
@@ -551,6 +579,60 @@ function Fav.Fill()
         Fav.empty = items[1]
     end
     ns.FillMenu(m, items)
+    Fav.Wire(m)
+end
+
+-- Right-drag an entry up or down the Favourites list: it takes the place of the one under the
+-- pointer (db.favs in that order). Runs only while an entry is dragged.
+function Fav.Wire(m)
+    for _, row in ipairs(m.rows) do
+        if not row.favWired then
+            row.favWired = true
+            row:RegisterForDrag("RightButton")
+            row:SetScript("OnDragStart", function(self)
+                if not (self.item and self.item.fav) then return end
+                Fav.drag = self.item.fav
+                if GameTooltip then GameTooltip:Hide() end
+                Fav.mover:Show()
+            end)
+            row:SetScript("OnDragStop", function()
+                Fav.drag = nil
+                Fav.mover:Hide()
+                for _, r in ipairs(m.rows) do r:SetAlpha(1) end
+            end)
+        end
+        -- (the one dragged, dimmed)
+        row:SetAlpha((Fav.drag and row.item and row.item.fav == Fav.drag) and 0.6 or 1)
+    end
+    if not Fav.mover then
+        local mover = CreateFrame("Frame", nil, m)
+        mover:Hide()
+        mover:SetScript("OnUpdate", function()
+            local key = Fav.drag
+            if not key or not m:IsShown() then mover:Hide() return end
+            local _, cy = GetCursorPosition()
+            cy = cy / m:GetEffectiveScale()
+            local over
+            for _, r in ipairs(m.rows) do
+                if r:IsShown() and r.item and r.item.fav then
+                    local t, b = r:GetTop(), r:GetBottom()
+                    if t and b and cy <= t and cy >= b then over = r.item.fav end
+                end
+            end
+            if not over or over == key then return end
+            local list = Favs()
+            local from, to
+            for i, k in ipairs(list) do
+                if k == key then from = i end
+                if k == over then to = i end
+            end
+            if not (from and to) then return end
+            table.remove(list, from)
+            table.insert(list, to, key)
+            Fav.Fill()
+        end)
+        Fav.mover = mover
+    end
 end
 
 function Fav.Toggle_(btn)
@@ -574,6 +656,35 @@ function Fav.Toggle_(btn)
     m:ClearAllPoints()
     m:SetPoint("BOTTOMRIGHT", btn, "TOPRIGHT", 0, 6)
     m:Show()
+end
+
+-- A list that opens above a map button (another list of the button row, like Favourites):
+-- ns.ButtonMenu(fill) returns toggle(btn); fill(menu) fills it (ns.FillMenu). A click elsewhere
+-- closes it. ns.buttonMenus: those made, so the row stays shown while one is open.
+ns.buttonMenus = {}
+function ns.ButtonMenu(fill)
+    local m, owner
+    local function Toggle(btn)
+        if not m then
+            m = ns.MenuPanel()
+            ns.buttonMenus[#ns.buttonMenus + 1] = m
+            local watch = CreateFrame("Frame")
+            watch:SetScript("OnEvent", function()
+                if not m:IsShown() then return end
+                if m:IsMouseOver() or (owner and owner:IsMouseOver()) then return end
+                m:Hide()
+            end)
+            m:HookScript("OnShow", function() pcall(watch.RegisterEvent, watch, "GLOBAL_MOUSE_DOWN") end)
+            m:HookScript("OnHide", function() watch:UnregisterAllEvents() end)
+        end
+        if m:IsShown() then m:Hide() return end
+        owner = btn
+        fill(m)
+        m:ClearAllPoints()
+        m:SetPoint("BOTTOMRIGHT", btn, "TOPRIGHT", 0, 6)
+        m:Show()
+    end
+    return Toggle, function() return m end
 end
 
 ---------------------------------------------------------------------------
@@ -700,6 +811,7 @@ end
 local NEAR = 48
 function ns.ToolsNear(tools)
     if Fav.menu and Fav.menu:IsShown() then return true end
+    for _, m in ipairs(ns.buttonMenus) do if m:IsShown() then return true end end
     local l, r, b, t = tools:GetLeft(), tools:GetRight(), tools:GetBottom(), tools:GetTop()
     if not (l and r and b and t) then return true end
     local x, y = GetCursorPosition()

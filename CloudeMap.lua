@@ -2201,6 +2201,7 @@ function ns.FillMenu(m, items)
     local function Value(v) if type(v) == "function" then return v() end return v end
     local function Paint(row)
         local it = row.item
+        if it.kind == "slider" then row.label:SetText("") return end   -- (its own label: ns.SliderRow)
         local on = it.on and it.on() or false
         row.label:SetText(Value(it.text))
         if it.kind == "head" then
@@ -2279,7 +2280,14 @@ function ns.FillMenu(m, items)
         end
         Paint(row)
         row:Show()
-        widest = max(widest, (row.label:GetStringWidth() or 0) + (head and 24 or it.kind == "action" and 24 or 40) + pad + (it.look and 18 or 0))
+        -- a slider (a Looks slider starred into Favourites): its name and value, and the bar at the right
+        local sw = 0
+        if it.kind == "slider" and ns.SliderRow then
+            row.box:Hide(); row.check:Hide()
+            row.label:SetText("")
+            sw = ns.SliderRow(row, body, it, 8 + pad, m.placed)
+        end
+        widest = max(widest, (row.label:GetStringWidth() or 0) + (head and 24 or it.kind == "action" and 24 or 40) + pad + (it.look and 18 or 0), sw)
         y = y - (head and 16 or 18)
         -- (a pin type: its + and, open, its size and opacity sliders under it, as in the Pins list)
         if it.look and ns.LookRow then
@@ -2290,7 +2298,31 @@ function ns.FillMenu(m, items)
         end
     end
     if ns.LookDone then ns.LookDone(body, m.placed) end
+    if ns.SliderDone then ns.SliderDone(body, m.placed) end
     for i = #items + 1, #m.rows do m.rows[i]:Hide() end
+    -- m.columns: a long list in columns side by side (each at most about half the screen tall),
+    -- a heading never left alone at a column's foot
+    if m.columns and -y > (UIParent:GetHeight() or 768) * 0.5 then
+        local limit = (UIParent:GetHeight() or 768) * 0.5
+        local col, cy, tallest = 0, -4, 0
+        for i, it in ipairs(items) do
+            local row = m.rows[i]
+            local h = it.kind == "head" and 16 or 18
+            local need = it.kind == "head" and (h + 2 + 18 * 2) or h
+            if cy < -4 and -cy + need > limit then
+                tallest = max(tallest, -cy)
+                col, cy = col + 1, -4
+            end
+            if it.kind == "head" and cy < -4 then cy = cy - 2 end
+            row:ClearAllPoints()
+            row:SetPoint("TOPLEFT", body, "TOPLEFT", 4 + col * widest, cy)
+            row:SetWidth(widest - 4)
+            cy = cy - h
+        end
+        tallest = max(tallest, -cy)
+        if m.body then ns.FitScroll(m, (col + 1) * widest + 4, tallest + 4) else m:SetSize((col + 1) * widest + 4, tallest + 4) end
+        return
+    end
     if m.body then ns.FitScroll(m, widest + 4, -y + 4) else m:SetSize(widest + 4, -y + 4) end
 end
 
@@ -2394,7 +2426,7 @@ local function CreateOptions(anchor)
     optMenu:SetScript("OnHide", CloseSubs)
 
     -- a labelled slider; set() stores the value, text() names it
-    local function Slider(lo, hi, step, value, set, text)
+    local function Slider(lo, hi, step, value, set, text, fav, get)
         local label = sizeMenu.body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         label:SetText(text(value))
         local s = CreateFrame("Slider", nil, sizeMenu.body)
@@ -2430,22 +2462,34 @@ local function CreateOptions(anchor)
             set(v)
             label:SetText(text(v))
         end)
+        -- its star (Favourites): the slider itself shows there too
+        if fav and get and ns.Fav then
+            s.get = get
+            s.starRow = CreateFrame("Frame", nil, sizeMenu.body)
+            s.starRow:SetSize(16, 16)
+            ns.Fav.Register(fav, { kind = "slider", lo = lo, hi = hi, step = step, get = get, set = set, text = text })
+            ns.SetStar(s.starRow, fav, 0)
+        end
         return s
     end
     local items = {}                -- top to bottom; laid out whenever the menu opens
     local sliders = {}              -- the same for the sliders' list
     sliders[1] = Slider(0.2, 1, 0.05, db.alpha or 1,
         function(v) db.alpha = v; ApplyAlpha() end,
-        function(v) return ("Window opacity: %d%%"):format(floor(v * 100 + 0.5)) end)
+        function(v) return ("Window opacity: %d%%"):format(floor(v * 100 + 0.5)) end,
+        "look:alpha", function() return db.alpha or 1 end)
     sliders[2] = Slider(0.5, 2.5, 0.1, db.pinSize or 1,
         function(v) db.pinSize = v; dirty, tcache.pan = true, false end,
-        function(v) return ("Pin size: %d%%"):format(floor(v * 100 + 0.5)) end)
+        function(v) return ("Pin size: %d%%"):format(floor(v * 100 + 0.5)) end,
+        "look:pinSize", function() return db.pinSize or 1 end)
     sliders[3] = Slider(0.5, 3, 0.1, db.partySize or 1,
         function(v) db.partySize = v; dirty, tcache.pan = true, false end,
-        function(v) return ("Party pin size: %d%%"):format(floor(v * 100 + 0.5)) end)
+        function(v) return ("Party pin size: %d%%"):format(floor(v * 100 + 0.5)) end,
+        "look:partySize", function() return db.partySize or 1 end)
     sliders[4] = Slider(0.5, 3, 0.1, db.heroSize or 1,
         function(v) db.heroSize = v ~= 1 and v or nil; ApplyMarker() end,
-        function(v) return ("Player marker size: %d%%"):format(floor(v * 100 + 0.5)) end)
+        function(v) return ("Player marker size: %d%%"):format(floor(v * 100 + 0.5)) end,
+        "look:heroSize", function() return db.heroSize or 1 end)
     -- only with GatherMate2 around (it may load after the map was first opened: looked for at every opening)
     local gmSlider
     -- a list of an entry opens beside the menu: to the right if the screen has the room, else to the left
@@ -2466,7 +2510,8 @@ local function CreateOptions(anchor)
         if not gmSlider and _G.GatherMate2 then
             gmSlider = Slider(0.1, 1, 0.05, clamp(db.gmSize or 1, 0.1, 1),
                 function(v) db.gmSize = v; dirty, tcache.pan = true, false end,
-                function(v) return ("GatherMate pin size: %d%%"):format(floor(v * 100 + 0.5)) end)
+                function(v) return ("GatherMate pin size: %d%%"):format(floor(v * 100 + 0.5)) end,
+                "look:gmSize", function() return clamp(db.gmSize or 1, 0.1, 1) end)
             table.insert(sliders, gmSlider)
         end
         -- only with the Dungeon Journal around: whether its window and ours follow each other
@@ -2591,8 +2636,14 @@ local function CreateOptions(anchor)
     local function SizeLayout()
         local y = -8
         for _, it in ipairs(sliders) do
+            local sr = rawget(it, "starRow")
             it.label:ClearAllPoints()
-            it.label:SetPoint("TOPLEFT", sizeMenu.body, "TOPLEFT", 12, y)
+            it.label:SetPoint("TOPLEFT", sizeMenu.body, "TOPLEFT", sr and 28 or 12, y)
+            if sr then
+                sr:ClearAllPoints()
+                sr:SetPoint("TOPLEFT", sizeMenu.body, "TOPLEFT", 8, y + 3)
+                it:SetValue(it.get())                   -- (it may have moved in Favourites)
+            end
             it:ClearAllPoints()
             it:SetPoint("TOPLEFT", sizeMenu.body, "TOPLEFT", 12, y - 18)
             y = y - 42
@@ -2993,7 +3044,7 @@ local function CreateUI()
     -- the Favourites list: the entries starred in Options (Menus.lua)
     local favBtn
     favBtn = MakeButton(tools, "", 22, function() if ns.Fav then ns.Fav.Toggle_(favBtn) end end,
-        "Favourites: the entries you starred in Options.\nRight-drag any of these buttons to change their order.",
+        "Favourites: the entries you starred in Options.\nRight-drag an entry in the list to change their order.",
         "Interface\\Icons\\Spell_Arcane_StarFire")
     favBtn.SetOn(true)
     tools.list = { options, favBtn, allPins, modeBtn, followBtn }
@@ -3157,9 +3208,12 @@ local function CreateUI()
     frame:SetScript("OnHide", function()
         for _, f in ipairs(ns.detached) do f:Hide() end      -- (the menus beside it go with it)
     end)
-    if ns.onUI then
-        Run(function() ns.onUI({ frame = frame, view = view, grip = grip, tools = tools, followBtn = followBtn, modeBtn = modeBtn,
-            barText = barText, info = info, MakeButton = MakeButton }) end)
+    do
+        local ui = { frame = frame, view = view, grip = grip, tools = tools, followBtn = followBtn, modeBtn = modeBtn,
+            barText = barText, info = info, MakeButton = MakeButton }
+        if ns.onUI then Run(function() ns.onUI(ui) end) end
+        -- (more files that add a button: GatherMate.lua's resource list)
+        for _, fn in ipairs(ns.uiHooks or {}) do Run(function() fn(ui) end) end
     end
     uiReady = true
 end

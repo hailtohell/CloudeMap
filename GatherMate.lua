@@ -14,7 +14,7 @@ local gmKey
 local function GatherPins(shown)
     local GM = _G.GatherMate2
     if not (type(GM) == "table" and type(GM.GetNodesForZone) == "function" and type(GM.db_types) == "table") then return end
-    local parts = { tostring(floor(Now() / 20)) }
+    local parts = { tostring(floor(Now() / 20)), tostring(B.gmRev or 0) }
     for _, n in ipairs(shown) do parts[#parts + 1] = n.mapID end
     for _, t in ipairs(GM.db_types) do
         local id = "gm:" .. t
@@ -27,6 +27,7 @@ local function GatherPins(shown)
     if key == gmKey then return end
     gmKey = key
     local filter = GM.db and GM.db.profile and GM.db.profile.filter
+    local hideAll = ns.db and ns.db.gmHide or {}       -- (the resources switched off in our list)
     local steps = {}
     for _, t in ipairs(GM.db_types) do
         local id = "gm:" .. t
@@ -34,11 +35,12 @@ local function GatherPins(shown)
             local list = {}
             local tex = type(GM.nodeTextures) == "table" and GM.nodeTextures[t]
             local f = type(filter) == "table" and filter[t]
+            local hide = hideAll[t] or {}
             for _, n in ipairs(shown) do
                 pcall(function()
                     for coord, nodeID in GM:GetNodesForZone(n.mapID, t, true) do
                         if #list >= 1500 then break end
-                        if not (type(f) == "table" and f[nodeID] == false) then
+                        if not (type(f) == "table" and f[nodeID] == false) and not hide[nodeID] then
                             local x, y
                             if GM.DecodeLoc then x, y = GM:DecodeLoc(coord)
                             else x, y = floor(coord / 1000000) / 10000, floor(coord % 1000000 / 100) / 10000 end
@@ -60,3 +62,108 @@ local function GatherPins(shown)
     return true         -- (read again: the caller spreads what else is heavy over the next frames)
 end
 B.GatherPins = GatherPins
+
+---------------------------------------------------------------------------
+-- The resources button (on the map's button row, while GatherMate2 is loaded): a list of each
+-- kind of resource of the GatherMate types switched on in the Pins list (Herb Gathering: every
+-- herb), each with its own tick; "All" ticks or clears a type at once. Off is ns.db.gmHide[type][nodeID].
+---------------------------------------------------------------------------
+local function Nodes(GM, t)
+    -- [nodeID] = name, from GatherMate's own lists
+    local out = {}
+    local rev = type(GM.reverseNodeIDs) == "table" and GM.reverseNodeIDs[t]
+    if type(rev) == "table" then
+        for id, name in pairs(rev) do out[#out + 1] = { id = id, name = tostring(name) } end
+    elseif type(GM.nodeIDs) == "table" and type(GM.nodeIDs[t]) == "table" then
+        for name, id in pairs(GM.nodeIDs[t]) do out[#out + 1] = { id = id, name = tostring(name) } end
+    elseif type(GM.nodeTextures) == "table" and type(GM.nodeTextures[t]) == "table" then
+        for id in pairs(GM.nodeTextures[t]) do
+            local name = GM.GetNameForNode and GM:GetNameForNode(t, id)
+            out[#out + 1] = { id = id, name = tostring(name or id) }
+        end
+    end
+    -- one entry per name (GatherMate lists some herbs and ores many times, one ID per look or
+    -- expansion): its IDs together, ticked and unticked at once
+    local byName, list = {}, {}
+    for _, n in ipairs(out) do
+        local e = byName[n.name]
+        if not e then e = { name = n.name, ids = {} }; byName[n.name] = e; list[#list + 1] = e end
+        e.ids[#e.ids + 1] = n.id
+    end
+    table.sort(list, function(a, b) return a.name < b.name end)
+    return list
+end
+
+local function Changed()
+    B.gmRev = (B.gmRev or 0) + 1
+    if P.onChange then P.onChange() end
+end
+
+local function Hidden(t)
+    local db = ns.db
+    db.gmHide = db.gmHide or {}
+    db.gmHide[t] = db.gmHide[t] or {}
+    return db.gmHide[t]
+end
+
+local function Fill(menu)
+    local GM = _G.GatherMate2
+    local items = {}
+    if type(GM) == "table" and type(GM.db_types) == "table" then
+        for _, t in ipairs(GM.db_types) do
+            if P.cats["gm:" .. t] and P.IsEnabled("gm:" .. t) then
+                local nodes = Nodes(GM, t)
+                if #nodes > 0 then
+                    local tex = type(GM.nodeTextures) == "table" and GM.nodeTextures[t] or {}
+                    items[#items + 1] = { kind = "head", text = t }
+                    items[#items + 1] = { kind = "check", text = "All",
+                        on = function() return next(Hidden(t)) == nil end,
+                        click = function()
+                            local h = Hidden(t)
+                            if next(h) == nil then
+                                for _, n in ipairs(nodes) do for _, id in ipairs(n.ids) do h[id] = true end end
+                            else wipe(h) end
+                            Changed()
+                        end }
+                    for _, n in ipairs(nodes) do
+                        local icon = ""
+                        for _, id in ipairs(n.ids) do
+                            if tex[id] then icon = "|T" .. tostring(tex[id]) .. ":14:14|t "; break end
+                        end
+                        items[#items + 1] = { kind = "check", text = icon .. n.name,
+                            on = function()
+                                local h = Hidden(t)
+                                for _, id in ipairs(n.ids) do if h[id] then return false end end
+                                return true
+                            end,
+                            click = function()
+                                local h = Hidden(t)
+                                local show = false
+                                for _, id in ipairs(n.ids) do if h[id] then show = true end end
+                                for _, id in ipairs(n.ids) do h[id] = (not show) or nil end
+                                Changed()
+                            end }
+                    end
+                end
+            end
+        end
+    end
+    if #items == 0 then
+        items[1] = { kind = "head", text = "No GatherMate type is shown.\nSwitch one on in Options -> Pins -> Other addons." }
+    end
+    menu.columns = true                                 -- (side by side, not one tall list)
+    ns.FillMenu(menu, items)
+end
+
+ns.uiHooks = ns.uiHooks or {}
+ns.uiHooks[#ns.uiHooks + 1] = function(ui)
+    if type(_G.GatherMate2) ~= "table" or not (ui.MakeButton and ui.tools and ns.ButtonMenu) then return end
+    local toggle = ns.ButtonMenu(Fill)
+    local btn
+    btn = ui.MakeButton(ui.tools, "", 22, function() toggle(btn) end,
+        "Gathering: which resources to show, for each GatherMate type switched on in the Pins list.",
+        "Interface\\Icons\\INV_Misc_Flower_02")
+    btn.SetOn(true)
+    if ns.ToolAdd then ns.ToolAdd(btn, "gathering")
+    else ui.tools.list[#ui.tools.list + 1] = btn; ui.tools.Layout() end
+end

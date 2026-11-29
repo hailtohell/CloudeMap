@@ -14,7 +14,7 @@ project: features and fixes follow what I need in game, but feedback is welcome.
 **Inspired by Carbonite.** Thanks to its developers. No Carbonite code was reused; CloudeMap is
 written from scratch.
 
-Version 0.22.1 · SavedVariables: CloudeMapCharDB (per character; CloudeMapDB is the account-wide
+Version 0.22.2 · SavedVariables: CloudeMapCharDB (per character; CloudeMapDB is the account-wide
 starting point for characters that have none yet)
 
 ---
@@ -54,8 +54,8 @@ starting point for characters that have none yet)
 - Level ranges coloured by faction: green yours, orange contested, red enemy.
 - Zoom level shown while zooming: x1 is the whole world, the wheel steps through round figures (x1.5, x2, x3 … x24, x32 …),
   up to about x84, close to the minimap's nearest zoom.
-- Toolbar: Options, Favourites, all pins on/off, parchment/satellite, Follow, plus Dungeon
-  Journal and BG when available. The buttons show when the pointer comes near them (or always:
+- Toolbar: Options, Favourites, all pins on/off, parchment/satellite, Follow, plus Gathering,
+  Dungeon Journal and BG when available. The buttons show when the pointer comes near them (or always:
   Options → Looks). **Right-drag** a button to move it; the order is kept, with an order of its
   own while the Dungeon Journal's or a battleground's map is shown.
 - Options: **Looks** (window opacity, pin, party pin, player marker and GatherMate pin sizes,
@@ -65,9 +65,9 @@ starting point for characters that have none yet)
   tracked** (a click steps between them), the update cap, Dungeon Journal sync and, last, a
   **Shortcut** to open and close the map (left click, then press a key; right click clears it; it
   doesn't change your game key bindings). A click anywhere else closes the menu.
-- **Favourites:** the star left of an entry (pin types, Looks switches, Quests, update cap,
-  Dungeon Journal sync) puts it in the Favourites list, its own button on the map, where it works
-  the same, size and opacity sliders included.
+- **Favourites:** the star left of an entry (pin types, Looks switches and sliders, Quests, update
+  cap, Dungeon Journal sync) puts it in the Favourites list, its own button on the map, where it
+  works the same, sliders included. Right-drag an entry in the list to change the order.
 - A list taller than the screen scrolls with the mouse wheel.
 - Where zones overlap, the one under the pointer (or yours) is drawn on top, and WoW Forever's new
   zones go under the original ones.
@@ -127,7 +127,7 @@ All of these are optional and detected automatically. Their pins are listed unde
 |---|---|
 | **Questie** | Quest giver, available quest and objective pins, and NPCs' walking paths (own toggle, the NPC's tooltip on hover, drawn for the same zones and zooms as the pins). |
 | **HandyNotes** | Pins from every plugin, one toggle per plugin. |
-| **GatherMate2** | Gathering nodes, one toggle per node type, own size slider. |
+| **GatherMate2** | Gathering nodes, one toggle per node type, own size slider. The **Gathering** button lists every resource of the types switched on (each herb, each ore), one tick each (several IDs of one name together), in columns. |
 | **RareScanner** | Rares, their possible spots (sized like RareScanner's own) and guide steps, each with its own toggle; its tooltip stays while hovered. |
 | **Spy** | Nearby enemy players as red dots at your exact position when last seen (kill on sight brighter, inactive dimmed), its fight markers, and enemies reported by other Spy users. Follows Spy's own timeouts and options. |
 | **ForeverDungeonJournal** | Its dungeon maps drawn by CloudeMap itself (both windows can show them at once): floors, bosses with portraits, entrances, ladders between floors, quest spots; fitted to the window, wheel zoom and drag, dungeon picker; switched on automatically inside a dungeon (in Dire Maul's corridors: the wing picked last on the journal's map, else East). Optional sync (Options): a dungeon or floor picked in one window is shown in the other. Its "Show on Map" X marker (left click targets and marks, right click removes) and dungeon entrance pins on the world map. |
