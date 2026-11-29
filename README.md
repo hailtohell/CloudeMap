@@ -82,7 +82,8 @@ starting point for characters that have none yet)
 - Flight masters, dungeons and raids (shown at every zoom), battleground entrances (your
   faction's: Warsong Gulch, Arathi Basin, Alterac Valley), trainers, innkeepers, mailboxes,
   auctioneers, bankers, anvils and forges, zone links.
-- The game's map pin: Ctrl+right click to set or remove.
+- The game's map pin: Ctrl+right click to set or remove. It stays the same size at every zoom,
+  like party members.
 - Quest markers and quest areas (all quests with others dimmed, or tracked only). The markers are
   CloudeMap's own buttons drawn with the game's art; a click tracks the quest.
 - Ley lines (Alliance) and elemental convergences (Horde) for the Skyborne racial: about 700 of

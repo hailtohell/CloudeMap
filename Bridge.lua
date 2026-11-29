@@ -639,7 +639,10 @@ end
 -- The game's own map pin (what the world map's "Map Pin" button places). It is read back
 -- from the game whenever anything sets or clears it, so addons that set it show up too.
 ---------------------------------------------------------------------------
+-- (absolute: the same size at every zoom, as party members, so it never shrinks out of sight;
+-- its own size slider in the Pins list)
 P.RegisterCategory("waypoint", { name = "Map pin", order = 5, minScale = 0, size = 28, always = true,
+    absolute = true,
     atlas = { "Waypoint-MapPin-Tracked", "Waypoint-MapPin-Untracked" }, texture = "Interface\\Icons\\INV_Misc_Map02" })
 
 -- Ctrl+right click on the map pin lifts it: the click lands on the pin, and the map behind it
