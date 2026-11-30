@@ -6,7 +6,7 @@
 --   CloudeMap.RegisterCategory(id, {
 --       name     = "Herb locations",        -- shown in the Pins menu
 --       default  = true,                    -- on or off until the player changes it
---       addon    = "Name",                  -- drawn for another addon: listed under "Other addons" in the menu
+--       addon    = "Name",                  -- drawn for another addon: listed under "Addons" in the menu
 --       bulk     = true,                    -- hundreds at once (gathering nodes): drawn after every other category
 --       minScale = 0.3,                     -- map zoom (title bar) below which it is hidden
 --       size     = 18,                      -- icon size in screen pixels
@@ -29,6 +29,14 @@
 --       onTooltip = function(tooltip, pin) end,    -- replaces the default tooltip
 --       onClick = function(pin, button) end,
 --       onEnter = function(frame, pin) end,        -- takes the hover over entirely (with onLeave)
+--       alpha = 0.6,                           -- its own opacity (times the type's opacity slider)
+--       dx = 0, dy = 0,                        -- a few screen pixels off its point (right, up)
+--       nx = 0, ny = 0,                        -- the same in the pin's own drawn size: 1 = one pin
+--                                              --   width right (beside another pin on its spot)
+--       layers = { { atlas or file = ..., tc = {8 coords}, color = {r,g,b,a}, ratio = 0.8, round = true }, ... },
+--                                              -- pictures over the icon, ratio: their size against it
+--       label = { text = "6", r, g, b, point = "CENTER" or "BOTTOM" or "TOP" or "BOTTOMRIGHT" },
+--                                              -- a text on (or under, over) the icon, scaled with it
 --   }
 --
 -- The icon is the first one that exists of: atlas, texture, textureIndex, the category's
@@ -39,7 +47,7 @@ local ADDON, ns = ...
 local P = { cats = {}, order = {}, rev = 0, menuRev = 0 }
 ns.pins = P
 -- The public face for other addons: the same registry, except that what they register is listed
--- under "Other addons" in the Pins menu (under the addon name they give, else the category's).
+-- under "Addons" in the Pins menu (under the addon name they give, else the category's).
 _G.CloudeMap = setmetatable({
     RegisterCategory = function(id, def)
         def = type(def) == "table" and def or {}
@@ -168,6 +176,16 @@ function P.AddPin(id, pin)
 end
 
 function P.ClearPins(id) P.SetPins(id, {}) end
+
+-- Out of the registry and the menu (the player's switch for it is kept): a library category a
+-- plugin has taken over (CloudeMap.Map.Claim)
+function P.DropCategory(id)
+    if not P.cats[id] then return end
+    P.cats[id] = nil
+    for i = #P.order, 1, -1 do if P.order[i] == id then table.remove(P.order, i) end end
+    P.menuRev = P.menuRev + 1
+    Changed()
+end
 
 -- Its own switch, kept apart from the "all pins" switch: what the Pins menu ticks
 function P.IsChecked(id)

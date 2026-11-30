@@ -45,7 +45,8 @@ starting point for characters that have none yet)
   drawn as one image and then made see-through, so the map's layers don't show through each other.
 - The map itself stops at the screen's edges; the thin bezel and the title bar may go past them.
 - Big window button (or double-click the title bar): switches between normal and big size, each
-  remembering its own size and position. Big starts centred at about 88% of the screen.
+  remembering its own size and position. Big starts centred at about 88% of the screen and is drawn
+  on top of everything else (its menus above it).
 - Frame fades out when the pointer leaves, like Carbonite; map and text stay (can be switched off).
 - Two looks: flat and dark, or **vanilla style** (the game's own border, buttons, menus and
   sliders, drawn small to fit the window).
@@ -63,8 +64,10 @@ starting point for characters that have none yet)
   from zoom x2.5, caves and insides, always show the buttons) and **Pins** each open their own
   list right beside the menu (one at a time, a second click closes it), plus **Quests: all /
   tracked** (a click steps between them), the update cap, Dungeon Journal sync and, last, a
-  **Shortcut** to open and close the map (left click, then press a key; right click clears it; it
-  doesn't change your game key bindings). A click anywhere else closes the menu.
+  **Shortcut** to open and close the map and a **Big map shortcut** (left click, then press a key;
+  right click clears it; they don't change your game key bindings). The big map shortcut switches
+  an open small map to the big one and back, or opens the big map when none is open and closes it
+  again. A click anywhere else closes the menu.
 - **Favorites:** the star left of an entry (pin types, Looks switches and sliders, Quests, update
   cap, Dungeon Journal sync) puts it in the Favorites list, its own button on the map, where it
   works the same, sliders included. Right-drag an entry in the list to change the order.
@@ -121,22 +124,24 @@ starting point for characters that have none yet)
 ## Addon compatibility
 
 All of these are optional and detected automatically. Their pins are listed under
-**Options → Pins → Other addons**, each with its own toggle.
+**Options → Pins → Addons**, each with its own toggle.
 
 | Addon | What CloudeMap does with it |
 |---|---|
 | **Questie** | Quest giver, available quest and objective pins, and NPCs' walking paths (own toggle, the NPC's tooltip on hover, drawn for the same zones and zooms as the pins). |
 | **HandyNotes** | Pins from every plugin, one toggle per plugin. |
-| **GatherMate2** | Gathering nodes, one toggle per node type, own size slider. The **Gathering** button lists every resource of the types switched on (each herb, each ore), one tick each (several IDs of one name together), in columns. |
+| **GatherMate2** | Gathering nodes, one toggle per node type, own size slider. The **Gathering** button lists every resource of the types switched on (each herb, each ore), one tick each (several IDs of one name together), in columns. Right-click a node for GatherMate's menu: delete it, or add it to TomTom. |
 | **RareScanner** | Rares, their possible spots (sized like RareScanner's own) and guide steps, each with its own toggle; its tooltip stays while hovered. |
 | **Spy** | Nearby enemy players as red dots at your exact position when last seen (kill on sight brighter, inactive dimmed), its fight markers, and enemies reported by other Spy users. Follows Spy's own timeouts and options. |
 | **ForeverDungeonJournal** | Its dungeon maps drawn by CloudeMap itself (both windows can show them at once): floors, bosses with portraits, entrances, ladders between floors, quest spots; fitted to the window, wheel zoom and drag, dungeon picker; switched on automatically inside a dungeon (in Dire Maul's corridors: the wing picked last on the journal's map, else East). Optional sync (Options): a dungeon or floor picked in one window is shown in the other. Its "Show on Map" X marker (left click targets and marks, right click removes) and dungeon entrance pins on the world map. |
-| **HereBeDragons-Pins** | World map icons from any addon that uses this library. |
+| **HereBeDragons-Pins** | World map icons from any addon that uses this library, one entry per addon (told by its name, its files or its frames' names) in **Addons → Other addons**; ones that can't be told are "Unknown addon 1, 2 …". Layered icons (ring, disc, picture, a count) are drawn as the addon draws them, with its opacity and tooltip. Some addons put their pins there only while the game's world map is open. |
 | **Other addons' map pins** | Waypoints set through the game's map pin show up too. |
 
 Other addons can add their own pin categories through `_G.CloudeMap`, and plugins can draw on
 the map itself through `CloudeMap.Map` (map position, conversions, redraw, click and status
-callbacks, and a queue for what the game refuses during a fight; documented in Plugins.lua). Categories can set a minimum and a
+callbacks, and a queue for what the game refuses during a fight; documented in Plugins.lua). A
+plugin can take over an addon's HereBeDragons pins and draw them itself (`Map.Claim`), and place
+its pins by the zoom just before they're drawn. Categories can set a minimum and a
 maximum on-screen size, so their pins stay visible zoomed right out and don't swell up close.
 
 ## Slash commands

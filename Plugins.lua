@@ -31,9 +31,25 @@ local Spread, clamp, Now, Secret = B.Spread, B.clamp, B.Now, B.Secret
 --                                        e.g. starting a journey). A key keeps only the newest of
 --                                        its kind ("journey": the last Shift+click wins).
 --   Map.Waiting()                        -> how many are held for the fight's end
+-- version 2:
+--   Map.Claim(name, fn, owns)            an addon's HereBeDragons pins drawn by a plugin instead of
+--                                        under "Other addons": the icon sets of the addon `name`
+--                                        (or whose icons owns(frame) says are its) are not drawn
+--                                        here; fn(list) gets them on every read of the library
+--                                        (a few seconds apart, and an empty list when it has none):
+--                                        each as the pin CloudeMap would have drawn, with .src
+--                                        the addon's frame and .map, .x, .y its place
+--   Map.PinSize(categoryID, size, scale, fixed)
+--                                        -> the size on screen a pin of that size in that category
+--                                        is drawn at (the zoom now, or `scale`), as the pins are drawn;
+--                                        fixed: a size that doesn't follow the zoom (a pin's sizeFn)
+--   Map.Zoom()                           -> the zoom as the title bar shows it (1: fully zoomed out)
+--   Map.BeforePins(fn)                   fn(scale, zoom) on every full redraw, just before the pins are
+--                                        drawn: a pin's nx, ny, dx, dy changed in place then are
+--                                        drawn at once (no SetPins needed for that)
 ---------------------------------------------------------------------------
 do
-    local M = { version = 1 }
+    local M = { version = 2 }
     local redraw, clicks, toggles, status = {}, {}, {}, {}
     B.plugins = { redraw = redraw, clicks = clicks, status = status }
     local function Known(map, x, y)
@@ -102,6 +118,45 @@ do
         for _, h in ipairs(list) do pcall(h[1]) end
     end)
     M.OnRedraw, M.OnClick, M.OnToggle, M.Status = Add(redraw), Add(clicks), Add(toggles), Add(status)
+
+    -- claimed addons (Bridge.lua's RebuildHBD reads B.claims): name -> { fn, owns }
+    B.claims = B.claims or {}
+    function M.Claim(name, fn, owns)
+        if type(name) ~= "string" or type(fn) ~= "function" then return false end
+        B.claims[name] = { fn = fn, owns = type(owns) == "function" and owns or nil }
+        if P.cats["addon:" .. name] then P.DropCategory("addon:" .. name) end
+        if B.HbdDirty then B.HbdDirty() end
+        return true
+    end
+    local before = {}
+    M.BeforePins = Add(before)
+    function ns.beforePins(scale, zoom)
+        for _, fn in ipairs(before) do pcall(fn, scale, zoom) end
+    end
+    function M.Zoom() return ns.ZoomRel and ns.ZoomRel() or nil end
+    -- (as CloudeMap.lua's DrawPins works it out: keep the two in step)
+    function M.PinSize(id, size, scale, fixed)
+        local c, v, db = P.cats[id], B.viewState, ns.db
+        if type(size) ~= "number" then return nil end
+        scale = type(scale) == "number" and scale or (v and v.scale)
+        if not (c and scale and db) then return size end
+        local ls = 1
+        if ns.PinLook then ls = ns.PinLook(id) end
+        local k = (c.scaleKey and db[c.scaleKey] or 1) * ls
+        local s
+        if fixed then
+            s = size * ls
+        elseif c.absolute then
+            s = size * k
+        else
+            local u = (db.pinSize or 1) * k
+            s = size * clamp(scale / 3.73, 0.2, 4) * u
+            local cap = max((c.maxSize or 40) * u, size * u)
+            if s > cap then s = cap end
+        end
+        if c.minSize and s < c.minSize * ls then s = c.minSize * ls end
+        return s
+    end
     P.Map = M                       -- (CloudeMap.Map: the public table reads the registry)
 
     -- called by ns.afterUpdate and the map's clicks

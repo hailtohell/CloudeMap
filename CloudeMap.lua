@@ -67,6 +67,7 @@ local tcache = { f = {}, h = {}, p = {} }
 local frame, view, canvas, top, info, player, grip, followBtn, zoomText
 local pinsFrame, playerFrame, pinMenu, pinsBtn
 local pinBtns = {}
+ns.pinBtns = pinBtns                    -- (GatherMate.lua: the pins under the pointer)
 local pinsShown, dragMoved = 0, false
 local VW, VH = DEF_W - 2 * PAD, DEF_H - BAR_H - 2 * PAD
 local drag
@@ -1027,6 +1028,8 @@ function tcache.DrawPins(c, list, sz)
                     SetPinIcon(b.icon, p, c)
                     -- extra layers drawn on the pin (Bridge.lua: Dungeon Journal's X), and away again
                     if (p.deco or b.decoOn) and ns.PinDeco then pcall(ns.PinDeco, b, p) end
+                    -- (an addon's icon of several pictures and a text: Bridge.lua's ns.PinLayers)
+                    if (p.layers or p.label or b.layOn) and ns.PinLayers then pcall(ns.PinLayers, b, p) end
                     b.base = p.size or sz
                     b:SetFrameLevel(pinsFrame:GetFrameLevel() + 1 + (p.level or 0))     -- (level: what lies on top)
                     b.ax = nil
@@ -1036,7 +1039,9 @@ function tcache.DrawPins(c, list, sz)
                 -- (the type's own size and opacity: Options -> Pins, the + by its entry)
                 local ls, la = 1, 1
                 if ns.PinLook then ls, la = ns.PinLook(c.id) end
+                la = la * (p.alpha or 1)            -- (a pin's own opacity, pin.alpha)
                 if b.la ~= la then b.la = la; b:SetAlpha(la) end
+                -- (Plugins.lua's Map.PinSize works this size out the same way: keep the two in step)
                 local s = p.sizeFn and p.sizeFn(n.w * scale)
                 if s then s = s * ls end
                 if not s then
@@ -1055,7 +1060,8 @@ function tcache.DrawPins(c, list, sz)
                 if b.sz ~= s then b.sz = s; b:SetSize(s, s) end
                 -- (a pin can sit a few pixels off its point, dx right / dy up: Spy's enemies, kept
                 -- clear of the hero's arrow they were seen from); anchored again only when it moved
-                local ax, ay = sx + (p.dx or 0), -sy + (p.dy or 0)
+                -- (nx, ny: the same in the pin's own size, right / up: beside another pin on its spot)
+                local ax, ay = sx + (p.dx or 0) + (p.nx or 0) * s, -sy + (p.dy or 0) + (p.ny or 0) * s
                 if b.ax ~= ax or b.ay ~= ay then
                     b.ax, b.ay = ax, ay
                     b:ClearAllPoints()
@@ -1067,6 +1073,9 @@ function tcache.DrawPins(c, list, sz)
         end
     end
 end
+
+-- the zoom as the title bar shows it (x1: fully zoomed out): Plugins.lua's Map.Zoom
+function ns.ZoomRel() return scale / minScale end
 
 -- the pins of one category moved (party members): only their buttons are anchored again, no
 -- redraw. False when one of them has no button now (walked into view: a full pass is needed)
@@ -1100,6 +1109,8 @@ local function UpdatePins()
     -- (the pins button: all of them hidden, and none worked out while they are)
     pinsFrame:SetShown(not db.pinsOff)
     if db.pinsOff then return end
+    -- (plugins that place their pins by the zoom do it now, before they are drawn: Plugins.lua)
+    if ns.beforePins then ns.beforePins(scale, scale / minScale) end
     local ps = tcache.ps
     ps.used = 0
     -- the zone in detail: the focus (map mode), or the zone in the middle of the view (satellite)
@@ -1985,6 +1996,7 @@ function ns.ToggleBig()
     frame:ClearAllPoints()
     if g.pos then frame:SetPoint(g.pos[1], UIParent, g.pos[2], g.pos[3], g.pos[4]) else frame:SetPoint("CENTER") end
     frame:SetSize(g.w, g.h)             -- (OnResize keeps db.w, db.h)
+    ns.ApplyStrata()
     db.pos = g.pos
     SavePosition()
     if ns.bigBtn then ns.bigBtn.Show_() end
@@ -2183,7 +2195,7 @@ function ns.Detach(f)
 end
 function ns.MenuPanel()
     local f = ns.Detach(CreateFrame("Frame", nil, UIParent))
-    f:SetFrameStrata("DIALOG")
+    ns.Strata(f, "menu")
     if f.SetIgnoreParentAlpha then f:SetIgnoreParentAlpha(true) end     -- the menus stay readable
     local bg = f:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
@@ -2328,10 +2340,10 @@ end
 
 ---------------------------------------------------------------------------
 -- Pins menu: one checkbox per category in the registry. Categories drawn for other addons go in
--- a list of their own, opened from the "Other addons" entry at the bottom: one checkbox each,
+-- a list of their own, opened from the "Addons" entry at the bottom: one checkbox each,
 -- under the addon's name when it has more than one.
 ---------------------------------------------------------------------------
-local menuRows, menuRev = { sub = {} }, -1
+local menuRows, menuRev = { sub = {}, sub2 = {} }, -1
 
 -- (the list itself is made by Menus.lua's ns.PinMenuFill: entries, their size and opacity
 -- sliders, the addons list, scrolling)
@@ -2345,7 +2357,7 @@ end
 local function TogglePinMenu()
     if not pinMenu then
         pinMenu = ns.Detach(CreateFrame("Frame", nil, UIParent))
-        pinMenu:SetFrameStrata("DIALOG")
+        ns.Strata(pinMenu, "menu")
         pinMenu:SetPoint("TOPRIGHT", view, "TOPRIGHT", -2, -2)        -- (its Options entry puts it beside itself)
         if pinMenu.SetIgnoreParentAlpha then pinMenu:SetIgnoreParentAlpha(true) end
         pinMenu:SetClampedToScreen(true)
@@ -2408,7 +2420,7 @@ local function CreateOptions(anchor)
 
     local function Panel(w, h)
         local f = ns.Detach(CreateFrame("Frame", nil, UIParent))
-        f:SetFrameStrata("DIALOG")
+        ns.Strata(f, "menu")
         f:SetSize(w, h)
         if f.SetIgnoreParentAlpha then f:SetIgnoreParentAlpha(true) end     -- the menus stay readable
         local bg = f:CreateTexture(nil, "BACKGROUND")
@@ -2458,9 +2470,22 @@ local function CreateOptions(anchor)
         s:SetValue(clamp(value, lo, hi))
         s:EnableMouse(true)
         s:SetScript("OnValueChanged", function(_, v)
+            -- (the right button only resets to 100%: held and moved, it must not move the bar)
+            if s.rightHeld then
+                if v ~= s.rightKeep then s:SetValue(s.rightKeep) end
+                return
+            end
             v = clamp(floor(v / step + 0.5) * step, lo, hi)
             set(v)
             label:SetText(text(v))
+        end)
+        s:SetScript("OnMouseDown", function(_, button)
+            if button == "RightButton" then s.rightHeld, s.rightKeep = true, s:GetValue() end
+        end)
+        s:SetScript("OnMouseUp", function(_, button)
+            if button ~= "RightButton" then return end
+            s.rightHeld = nil
+            s:SetValue(clamp(1, lo, hi))
         end)
         -- its star (Favorites): the slider itself shows there too
         if fav and get and ns.Fav then
@@ -2543,9 +2568,8 @@ local function CreateOptions(anchor)
             optMenu.djRow = row
             items[#items + 1] = row
         end
-        -- the shortcut below every other entry (the Dungeon Journal's row joins later)
-        local kb = optMenu.keyBtn
-        if kb and items[#items] ~= kb then
+        -- the shortcuts below every other entry (the Dungeon Journal's row joins later)
+        for _, kb in ipairs({ optMenu.keyBtn, optMenu.bigKeyBtn }) do
             for i, it in ipairs(items) do if it == kb then table.remove(items, i) break end end
             items[#items + 1] = kb
         end
@@ -2577,13 +2601,13 @@ local function CreateOptions(anchor)
     local watch = CreateFrame("Frame")
     local function Ours(f)                          -- the menu, its button or one of its lists
         return f and (f == optMenu or f == optBtn or f == sizeMenu or f == pinMenu
-            or f == menuRows.panel)
+            or f == menuRows.panel or f == menuRows.panel2)
     end
     watch:SetScript("OnEvent", function()
         if not optMenu:IsShown() then return end
         -- (lists not made yet are nil: check each by itself, not with ipairs, which stops at a nil)
-        local lists = { optMenu, optBtn, sizeMenu, pinMenu, menuRows.panel }
-        for i = 1, 5 do
+        local lists = { optMenu, optBtn, sizeMenu, pinMenu, menuRows.panel, menuRows.panel2 }
+        for i = 1, 6 do
             local f = lists[i]
             if f and f:IsVisible() and f:IsMouseOver() then return end
         end
@@ -2738,8 +2762,9 @@ local function CreateOptions(anchor)
     -- the shortcut that opens and closes the map (left click: press the new one; right click: none)
     local SC = ns.Shortcut
     local function ShowKey(b2)
-        local key = SC.Key()
-        b2.text:SetText("Shortcut: " .. (SC.Catching() and "|cffffd100press a key (Esc cancels)|r"
+        local f = b2.field or "shortcut"
+        local key = SC.Key(f)
+        b2.text:SetText((f == "shortcut" and "Shortcut: " or "Big map shortcut: ") .. (SC.Catching(f) and "|cffffd100press a key (Esc cancels)|r"
             or key and ("|cff40d040" .. key .. "|r") or "|cff999999none|r"))
     end
     local keyBtn = MakeButton(optMenu, "", 180, nil, function()
@@ -2752,24 +2777,41 @@ local function CreateOptions(anchor)
         if InCombatLockdown and InCombatLockdown() then t = t .. "\n|cffff8040Not in a fight.|r" end
         return t
     end)
-    keyBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    keyBtn:SetScript("OnClick", function(self, btn)
-        if btn == "RightButton" then
-            SC.Stop(); SC.Clear()
-        elseif SC.Catching() then
-            SC.Stop()
-        else
-            SC.Start(function() ShowKey(self); optMenu.Layout() end)
-        end
-        ShowKey(self)
-        optMenu.Layout()
+    local bigKeyBtn = MakeButton(optMenu, "", 180, nil, function()
+        local key = SC.Key("shortcutBig")
+        local t = "Shortcut for the big map: " .. (key or "none") .. "."
+            .. "\nWith the small map open it switches to the big one, and back. With no map open it opens"
+            .. "\nthe big one, and closes it again."
+            .. "\nLeft click, then press a key, with Shift, Ctrl or Alt if you like. Esc cancels."
+            .. "\nRight click: no shortcut."
+        local act = key and SC.GameAction(key)
+        if act then t = t .. "\n|cffff8040While CloudeMap is loaded this key opens the map, not: " .. act .. "|r" end
+        if InCombatLockdown and InCombatLockdown() then t = t .. "\n|cffff8040Not in a fight.|r" end
+        return t
     end)
-    keyBtn.text:ClearAllPoints()
-    keyBtn.text:SetPoint("LEFT", 6, 0)
-    keyBtn.full = true
-    ShowKey(keyBtn)
-    optMenu.keyBtn = keyBtn
-    items[#items + 1] = keyBtn                      -- (kept last: Layout moves it below rows added later)
+    bigKeyBtn.field = "shortcutBig"
+    for _, b2 in ipairs({ keyBtn, bigKeyBtn }) do
+        b2:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        b2:SetScript("OnClick", function(self, btn)
+            local f = self.field or "shortcut"
+            if btn == "RightButton" then
+                SC.Stop(); SC.Clear(f)
+            elseif SC.Catching() then
+                SC.Stop()
+            else
+                SC.Start(function() ShowKey(keyBtn); ShowKey(bigKeyBtn); optMenu.Layout() end, f)
+            end
+            ShowKey(keyBtn); ShowKey(bigKeyBtn)
+            optMenu.Layout()
+        end)
+        b2.text:ClearAllPoints()
+        b2.text:SetPoint("LEFT", 6, 0)
+        b2.full = true
+        ShowKey(b2)
+    end
+    optMenu.keyBtn, optMenu.bigKeyBtn = keyBtn, bigKeyBtn
+    items[#items + 1] = keyBtn                      -- (kept last: Layout moves them below rows added later)
+    items[#items + 1] = bigKeyBtn
     optMenu:HookScript("OnHide", function() if SC.Catching() then SC.Stop() end end)
     function ns.menuRefresh()                       -- (the quest mode changed: /cmap quests)
         questBtn.text:SetText(QuestText())
@@ -2893,7 +2935,7 @@ local function CreateUI()
     else
         frame:SetPoint("CENTER", 0, 0)
     end
-    frame:SetFrameStrata("MEDIUM")
+    ns.Strata(frame, "map")             -- (the big window: over everything, Menus.lua)
     frame:SetMovable(true)
     frame:SetResizable(true)
     frame:SetClampedToScreen(true)
@@ -3207,6 +3249,10 @@ local function CreateUI()
     end)
     frame:SetScript("OnHide", function()
         for _, f in ipairs(ns.detached) do f:Hide() end      -- (the menus beside it go with it)
+        -- (the big map's shortcut opened it from closed small: closed in any way, small again)
+        local from = ns.bigKey
+        ns.bigKey = nil
+        if from == "closed small" and db.big then ns.ToggleBig() end
     end)
     do
         local ui = { frame = frame, view = view, grip = grip, tools = tools, followBtn = followBtn, modeBtn = modeBtn,
@@ -3265,13 +3311,35 @@ local function SetShown(on)
     end
 end
 ns.Toggle = function() SetShown(not (frame and frame:IsShown())) end      -- (Bridge.lua: the minimap button)
+-- The big map's shortcut: the small window open → the big one, and back on the next press; no map
+-- open → the big one, closed again on the next press (and left at the size it was before).
+ns.ToggleBigKey = function()
+    local open = frame and frame:IsShown()
+    if open and not db.big then
+        ns.bigKey = "small"
+        ns.ToggleBig()
+    elseif open then
+        if ns.bigKey == "small" then
+            ns.bigKey = nil
+            ns.ToggleBig()
+        else
+            SetShown(false)                 -- (OnHide puts it back to the size it was)
+        end
+    else
+        ns.bigKey = db.big and "closed big" or "closed small"
+        if frame and not db.big then ns.ToggleBig() end
+        SetShown(true)
+        if not db.big then ns.ToggleBig() end
+    end
+end
 
 ---------------------------------------------------------------------------
--- The shortcut (Options → Shortcut): a key, or a key with Shift/Ctrl/Alt, that opens and closes
--- the map. Kept in the settings (db.shortcut, "CTRL-M" and so on) and set as an override binding
--- on CloudeMap's own button, so the game's key bindings are not changed: the key does CloudeMap's
--- toggle while CloudeMap is loaded, and its own action again without it. The game allows binding
--- changes only out of a fight: one made in a fight waits for its end.
+-- The shortcuts (Options → Shortcut, Big map shortcut): a key, or a key with Shift/Ctrl/Alt, that
+-- opens and closes the map, and one for the big map (ns.ToggleBigKey). Kept in the settings
+-- (db.shortcut, db.shortcutBig: "CTRL-M" and so on) and set as override bindings on CloudeMap's
+-- own buttons, so the game's key bindings are not changed: a key does CloudeMap's toggle while
+-- CloudeMap is loaded, and its own action again without it. The game allows binding changes only
+-- out of a fight: one made in a fight waits for its end.
 ---------------------------------------------------------------------------
 do
     local SC = {}
@@ -3281,15 +3349,27 @@ do
     owner:SetPoint("TOPLEFT", UIParent, "TOPLEFT", -10, 10)
     owner:EnableMouse(false)
     owner:SetScript("OnClick", function() ns.Toggle() end)
+    -- (the big map's: kept on SC, the main chunk is at Lua's 200 locals)
+    SC.ownerBig = CreateFrame("Button", "CloudeMapBigButton", UIParent)
+    SC.ownerBig:SetSize(1, 1)
+    SC.ownerBig:SetPoint("TOPLEFT", UIParent, "TOPLEFT", -10, 10)
+    SC.ownerBig:EnableMouse(false)
+    SC.ownerBig:SetScript("OnClick", function() ns.ToggleBigKey() end)
+    SC.field = "shortcut"                               -- (the one being caught)
     local wait = false
     local function Fight() return InCombatLockdown and InCombatLockdown() end
-    function SC.Key() return db and type(db.shortcut) == "string" and db.shortcut ~= "" and db.shortcut or nil end
+    function SC.Key(f)
+        local k = db and db[f or "shortcut"]
+        return type(k) == "string" and k ~= "" and k or nil
+    end
     function SC.Apply()
         if Fight() then wait = true return end
         wait = false
-        if ClearOverrideBindings then ClearOverrideBindings(owner) end
-        local key = SC.Key()
-        if key and SetOverrideBindingClick then SetOverrideBindingClick(owner, true, key, "CloudeMapToggleButton") end
+        if ClearOverrideBindings then ClearOverrideBindings(owner); ClearOverrideBindings(SC.ownerBig) end
+        if not SetOverrideBindingClick then return end
+        local key, big = SC.Key(), SC.Key("shortcutBig")
+        if key then SetOverrideBindingClick(owner, true, key, "CloudeMapToggleButton") end
+        if big and big ~= key then SetOverrideBindingClick(SC.ownerBig, true, big, "CloudeMapBigButton") end
     end
     -- what the key does in the game without CloudeMap (its own binding, not ours)
     function SC.GameAction(key)
@@ -3304,7 +3384,7 @@ do
     catcher:SetFrameStrata("TOOLTIP")
     local MOD = { LSHIFT = 1, RSHIFT = 1, LCTRL = 1, RCTRL = 1, LALT = 1, RALT = 1, LMETA = 1, RMETA = 1 }
     local done
-    function SC.Catching() return catcher:IsShown() end
+    function SC.Catching(f) return catcher:IsShown() and (not f or f == SC.field) end
     function SC.Stop()
         if catcher:IsShown() then
             catcher:Hide()
@@ -3313,8 +3393,9 @@ do
         local f = done; done = nil
         if f then f() end
     end
-    function SC.Start(onDone)
+    function SC.Start(onDone, f)
         if Fight() then return false end
+        SC.field = f or "shortcut"
         done = onDone
         catcher:Show()
         catcher:EnableKeyboard(true)
@@ -3326,13 +3407,16 @@ do
         if key ~= "ESCAPE" then
             local combo = (IsAltKeyDown() and "ALT-" or "") .. (IsControlKeyDown() and "CTRL-" or "")
                 .. (IsShiftKeyDown() and "SHIFT-" or "") .. key
-            db.shortcut = combo
+            -- (one key, one job: taken from the other shortcut if it had it)
+            local other = SC.field == "shortcut" and "shortcutBig" or "shortcut"
+            if db[other] == combo then db[other] = nil end
+            db[SC.field] = combo
             SC.Apply()
         end
         SC.Stop()
     end)
-    function SC.Clear()
-        db.shortcut = nil
+    function SC.Clear(f)
+        db[f or "shortcut"] = nil
         SC.Apply()
     end
 
@@ -3496,6 +3580,7 @@ SlashCmdList.CLOUDEMAP = function(msg)
     elseif msg == "reset" then
         db.pos, db.w, db.h, db.vc, db.big, db.geo = nil, DEF_W, DEF_H, nil, nil, nil
         if ns.bigBtn then ns.bigBtn.Show_() end
+        ns.ApplyStrata()
         if frame then
             frame:ClearAllPoints(); frame:SetPoint("CENTER"); frame:SetSize(DEF_W, DEF_H)
         end

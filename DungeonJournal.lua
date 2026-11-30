@@ -703,7 +703,7 @@ do
         if not pickMenu then
             pickMenu = CreateFrame("Frame", nil, UIParent)       -- (beside the window, hidden with it: CloudeMap.lua ns.Detach)
             if ns.Detach then ns.Detach(pickMenu) end
-            pickMenu:SetFrameStrata("DIALOG")
+            ns.Strata(pickMenu, "menu")
             pickMenu:SetClampedToScreen(true)
             pickMenu:EnableMouse(true)
             local back = pickMenu:CreateTexture(nil, "BACKGROUND")

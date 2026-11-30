@@ -10,6 +10,69 @@ local Spread, clamp, Now, Secret = B.Spread, B.clamp, B.Now, B.Secret
 -- GatherMate2: its nodes for the zones drawn in detail (a zone can hold thousands, so never
 -- the whole world at once). One category per kind of node.
 ---------------------------------------------------------------------------
+---------------------------------------------------------------------------
+-- A right-click on a node: GatherMate's own menu for its world map pins, made here (its menu is
+-- its own frame, not to be touched): delete each node under the pointer, put the spot in
+-- TomTom, close. Deleting goes through GatherMate's RemoveNodeByID (its database lock holds) and
+-- GatherMate redraws its maps, as after its own menu.
+---------------------------------------------------------------------------
+local pinMenu
+local function GL(key)
+    local AL = _G.LibStub and _G.LibStub("AceLocale-3.0", true)
+    local L = AL and AL:GetLocale("GatherMate2", true)
+    return L and rawget(L, key) or key
+end
+local function Redraw(GM)
+    local D = type(GM.GetModule) == "function" and select(2, pcall(GM.GetModule, GM, "Display", true))
+    if type(D) == "table" then
+        if D.UpdateWorldMap then pcall(D.UpdateWorldMap, D, true) end
+        if D.UpdateMiniMap then pcall(D.UpdateMiniMap, D, true) end
+    end
+    B.gmRev = (B.gmRev or 0) + 1
+    if P.onChange then P.onChange() end
+end
+function B.GatherClick(pin, button, btn)
+    if button ~= "RightButton" or not btn then return end
+    local GM = _G.GatherMate2
+    if type(GM) ~= "table" then return end
+    -- (every GatherMate node under the pointer, as its menu lists them)
+    local here, seen = {}, {}
+    for _, b in ipairs(ns.pinBtns or {}) do
+        local p = b.pin
+        if b:IsShown() and p and p.gmType and not seen[p] and (b == btn or b:IsMouseOver()) then
+            seen[p] = true
+            here[#here + 1] = p
+        end
+    end
+    if not seen[pin] then here[#here + 1] = pin end
+    if not pinMenu then
+        local toggle, get = ns.ButtonMenu(function() end)
+        pinMenu = { toggle = toggle, get = get }
+    end
+    local m = pinMenu.get()
+    if m and m:IsShown() then m:Hide() end
+    pinMenu.toggle(btn)
+    m = pinMenu.get()
+    if not m then return end
+    local items = { { kind = "head", text = GL("GatherMate Pin Options") } }
+    for _, p in ipairs(here) do
+        local icon = p.texture and ("|T" .. tostring(p.texture) .. ":14:14|t ") or ""
+        items[#items + 1] = { kind = "action", text = icon .. GL("Delete") .. " :" .. tostring(p.name), click = function()
+            if type(GM.RemoveNodeByID) == "function" then pcall(GM.RemoveNodeByID, GM, p.map, p.gmType, p.gmCoord) end
+            m:Hide()
+            Redraw(GM)
+        end }
+    end
+    if type(_G.TomTom) == "table" and type(_G.TomTom.AddWaypoint) == "function" then
+        items[#items + 1] = { kind = "action", text = GL("Add this location to TomTom waypoints"), click = function()
+            pcall(_G.TomTom.AddWaypoint, _G.TomTom, pin.map, pin.x, pin.y, { title = pin.name, persistent = nil, minimap = true, world = true })
+            m:Hide()
+        end }
+    end
+    items[#items + 1] = { kind = "action", text = CLOSE or "Close", click = function() m:Hide() end }
+    ns.FillMenu(m, items)
+end
+
 local gmKey
 local function GatherPins(shown)
     local GM = _G.GatherMate2
@@ -47,7 +110,8 @@ local function GatherPins(shown)
                             if type(x) == "number" and type(y) == "number" then
                                 local name = GM.GetNameForNode and GM:GetNameForNode(t, nodeID)
                                 list[#list + 1] = { map = n.mapID, x = x, y = y, texture = type(tex) == "table" and tex[nodeID] or nil,
-                                    name = type(name) == "string" and name or t, color = (type(tex) ~= "table" or not tex[nodeID]) and { 0.4, 1, 0.4, 1 } or nil }
+                                    name = type(name) == "string" and name or t, color = (type(tex) ~= "table" or not tex[nodeID]) and { 0.4, 1, 0.4, 1 } or nil,
+                                    gmType = t, gmCoord = coord, onClick = B.GatherClick }
                             end
                         end
                     end
@@ -149,7 +213,7 @@ local function Fill(menu)
         end
     end
     if #items == 0 then
-        items[1] = { kind = "head", text = "No GatherMate type is shown.\nSwitch one on in Options -> Pins -> Other addons." }
+        items[1] = { kind = "head", text = "No GatherMate type is shown.\nSwitch one on in Options -> Pins -> Addons." }
     end
     menu.columns = true                                 -- (side by side, not one tall list)
     ns.FillMenu(menu, items)

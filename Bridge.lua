@@ -65,7 +65,9 @@ function B.PinsSig(list)
         local pic = p.atlas or p.texture
         h = (h * 31 + (p.map or 0) * 7 + floor((p.x or 0) * 100000) * 13 + floor((p.y or 0) * 100000) * 17
             + (type(pic) == "number" and pic or (type(pic) == "string" and #pic * 101 + pic:byte(-1) or 0))
-            + (type(p.name) == "string" and #p.name * 3 or 0)) % 2147483647
+            + (type(p.name) == "string" and #p.name * 3 or 0)
+            + (p.label and (#p.label.text * 29 + p.label.text:byte(-1) * 5) or 0)
+            + floor((p.alpha or 1) * 100) * 19 + floor((p.nx or 0) * 100) * 23 + floor((p.ny or 0) * 100) * 37) % 2147483647
     end
     return h
 end
@@ -118,8 +120,106 @@ local function RefName(ref, libName)
         if ok2 and type(s) == "string" and not s:find("^table:") then return s end
     end
     if libName:find("Questie", 1, true) then return "Questie" end
+    if B.refOwner and B.refOwner[ref] then return B.refOwner[ref] end
     if libName:find("ZGV", 1, true) then return "Zygor" end
-    return "Other addons"
+    return nil
+end
+
+-- An icon set whose ref has no name: its icons may still say whose they are. They show it in a texture or font kept in their folder (Interface\AddOns\
+-- <name>\...) or in a frame name starting with the addon's. Only loaded addons count. What
+-- can't be told gets "Unknown addon N" (numbered in the order they turn up this session),
+-- listed under Unknown addons. Looked at once per ref, when it first has icons.
+B.refOwner = setmetatable({}, { __mode = "k" })
+B.unknownRefs = setmetatable({}, { __mode = "k" })
+B.unknownCount = 0
+function B.LoadedAddons()
+    local t, A = {}, _G.C_AddOns
+    local num = A and A.GetNumAddOns or _G.GetNumAddOns
+    local info = A and A.GetAddOnInfo or _G.GetAddOnInfo
+    local loaded = A and A.IsAddOnLoaded or _G.IsAddOnLoaded
+    if not (num and info and loaded) then return t end
+    for i = 1, num() or 0 do
+        local ok, name = pcall(info, i)
+        if ok and type(name) == "string" and #name >= 3 and loaded(i) then t[name:lower()] = name end
+    end
+    return t
+end
+local function OwnerOfText(s, loaded)
+    if type(s) ~= "string" or Secret(s) then return nil end
+    local low = s:lower()
+    local dir = low:match("addons[\\/]([^\\/]+)")
+    if dir then return loaded[dir] end
+    -- a frame name: the longest loaded addon name it starts with
+    local best
+    for l, name in pairs(loaded) do
+        if low:sub(1, #l) == l and (not best or #l > #best) then best = name end
+    end
+    return best
+end
+local function OwnerOfFrame(f, loaded, depth)
+    if type(f) ~= "table" or type(f.GetObjectType) ~= "function" then return nil end
+    local ok, n = pcall(f.GetName, f)
+    local who = ok and OwnerOfText(n, loaded)
+    if who then return who end
+    local ok2, kind = pcall(f.GetObjectType, f)
+    if not ok2 then return nil end
+    if kind == "Texture" then
+        for _, get in ipairs({ "GetTextureFilePath", "GetTexture" }) do
+            if f[get] then
+                local okt, path = pcall(f[get], f)
+                who = okt and type(path) == "string" and OwnerOfText(path:find("[\\/]") and path or nil, loaded)
+                if who then return who end
+            end
+        end
+        return nil
+    elseif kind == "FontString" then
+        local okf, font = pcall(f.GetFont, f)
+        return okf and OwnerOfText(type(font) == "string" and font:find("[\\/]") and font or nil, loaded) or nil
+    end
+    if f.GetRegions then
+        local regs = { pcall(f.GetRegions, f) }
+        for i = 2, #regs do
+            who = OwnerOfFrame(regs[i], loaded, depth)
+            if who then return who end
+        end
+    end
+    if depth < 2 and f.GetChildren then
+        local kids = { pcall(f.GetChildren, f) }
+        for i = 2, #kids do
+            who = OwnerOfFrame(kids[i], loaded, depth + 1)
+            if who then return who end
+        end
+    end
+    return nil
+end
+local function ScanOwner(icons)
+    local loaded = B.LoadedAddons()
+    local seen = 0
+    for icon in pairs(icons) do
+        -- (each icon by itself: one whose fields can't be read is skipped)
+        local ok, who = pcall(OwnerOfFrame, icon, loaded, 0)
+        if ok and who then return who end
+        seen = seen + 1
+        if seen >= 5 then return nil end
+    end
+end
+function B.RefOwner(ref, icons)
+    if type(ref) ~= "table" or B.refOwner[ref] ~= nil or not next(icons) then return end
+    B.refOwner[ref] = false
+    local ok, who = pcall(ScanOwner, icons)
+    if not ok then B.ownerErr = who; return end
+    -- (never one of the addons that draw on this map themselves)
+    if who == "CloudeMap" then who = nil end
+    B.refOwner[ref] = who or false
+end
+local function UnknownName(ref)
+    local n = B.unknownRefs[ref]
+    if not n then
+        B.unknownCount = B.unknownCount + 1
+        n = B.unknownCount
+        B.unknownRefs[ref] = n
+    end
+    return "Unknown addon " .. n
 end
 
 -- the texture an addon's icon frame shows
@@ -171,7 +271,7 @@ end
 
 -- data: the library's record of the icon (worldmapPins[icon]: its world position, instance and
 -- map); the registry itself only says which icons an addon has
-local function IconPin(icon, data, known, hbd)
+local function IconPin(icon, data, known, hbd, any)
     if type(icon) ~= "table" or type(data) ~= "table" then return end
     if icon.type == "line" or icon.hidden or icon.miniMapIcon then return end     -- (Questie: path lines, hidden ones)
     local mapID, x, y
@@ -210,7 +310,186 @@ local function IconPin(icon, data, known, hbd)
     local w = icon.GetWidth and icon:GetWidth() or 0
     local sc = icon.GetScale and icon:GetScale() or 1
     if type(w) == "number" and w > 0 and type(sc) == "number" then pin.size = clamp(w * sc, 12, 26) end
+    -- an icon built from several pictures and a text (e.g. a gold ring, a dark disc and the
+    -- count): the pictures as layers over the first, each its size against the icon, and the text
+    local ok, layers, label = pcall(B.IconLayers, icon, w)
+    if ok and layers then
+        local base = layers[1]
+        pin.atlas, pin.texture, pin.texCoord, pin.color = base.atlas, base.file, base.tc, base.color
+        if #layers > 1 then
+            pin.layers = {}
+            for i = 2, #layers do
+                local l = layers[i]
+                l.ratio = (l.w and base.w and base.w > 0) and (l.w / base.w) or 1
+                pin.layers[#pin.layers + 1] = l
+            end
+        end
+    end
+    if ok and label then pin.label = label end
+    -- (faded in the addon: as faded here)
+    local okA, a = pcall(icon.GetAlpha, icon)
+    if okA and type(a) == "number" and a > 0 and a < 0.99 then pin.alpha = a end
+    if ok and layers and layers[1].w and layers[1].w > 2 then pin.size = clamp(layers[1].w * (sc or 1), 12, 30) end
+    -- nothing we can draw (no picture anywhere, no text): no pin, rather than a blank square
+    -- (a plugin that claimed the addon draws it itself: `any`, it gets every icon with a place)
+    if not (pin.atlas or pin.texture or pin.label or any) then return end
     return pin
+end
+
+-- An addon's icon frame: its shown pictures lowest first ({ atlas or file, tc, color, w }), when it
+-- has more than one or a text; and its text ({ text, r, g, b }). nil when it's a plain picture.
+function B.IconLayers(icon, w)
+    if not icon.GetRegions then return end
+    local texs, label = {}, nil
+    -- (its own pictures, and its children's: some icons are an empty anchor with the picture in a
+    -- child frame)
+    local regions = { icon:GetRegions() }
+    local function Kids(f, depth)
+        if depth > 2 or not f.GetChildren then return end
+        for _, k in ipairs({ f:GetChildren() }) do
+            if type(k) == "table" and (not k.IsShown or k:IsShown()) and k.GetRegions then
+                for _, r in ipairs({ k:GetRegions() }) do regions[#regions + 1] = r end
+                Kids(k, depth + 1)
+            end
+        end
+    end
+    Kids(icon, 1)
+    for _, r in ipairs(regions) do
+        if type(r) == "table" and r.GetObjectType and (not r.IsShown or r:IsShown()) then
+            local kind = r:GetObjectType()
+            if kind == "Texture" then
+                local l = {}
+                local atlas = r.GetAtlas and r:GetAtlas()
+                if type(atlas) == "string" and atlas ~= "" then l.atlas = atlas else l.file = r:GetTexture() end
+                if l.atlas or l.file then
+                    local c = { r:GetTexCoord() }
+                    if #c == 8 then l.tc = c end
+                    local cr, cg, cb, ca = r:GetVertexColor()
+                    if type(cr) == "number" then l.color = { cr, cg, cb, ca or 1 } end
+                    l.w = r.GetWidth and r:GetWidth() or w
+                    -- (drawn through a round mask in the addon: round here too)
+                    if r.GetNumMaskTextures and (r:GetNumMaskTextures() or 0) > 0 then l.round = true end
+                    local layer, sub = "ARTWORK", 0
+                    if r.GetDrawLayer then layer, sub = r:GetDrawLayer() end
+                    local ORDER = { BACKGROUND = 1, BORDER = 2, ARTWORK = 3, OVERLAY = 4, HIGHLIGHT = 5 }
+                    l.order = (ORDER[layer] or 3) * 100 + (tonumber(sub) or 0)
+                    texs[#texs + 1] = l
+                end
+            elseif kind == "FontString" and not label then
+                local t = r.GetText and r:GetText()
+                if type(t) == "string" and t ~= "" then
+                    local cr, cg, cb = r:GetTextColor()
+                    local point = r.GetPoint and r:GetPoint(1)
+                    label = { text = t, r = cr or 1, g = cg or 0.82, b = cb or 0, point = type(point) == "string" and point or "CENTER" }
+                end
+            end
+        end
+    end
+    -- one picture of its own and no text: a plain icon, read as before (Region)
+    if #texs < 2 and not label and #regions == select("#", icon:GetRegions()) then return end
+    -- the biggest first (the ring round a disc), then by layer
+    table.sort(texs, function(a, b)
+        if a.order ~= b.order then return a.order < b.order end
+        return (a.w or 0) > (b.w or 0)
+    end)
+    if #texs == 0 then return nil, label end
+    return texs, label
+end
+
+-- the extra layers and the text on one of our pin buttons (CloudeMap.lua calls it when a pin is set)
+function ns.PinLayers(b, p)
+    b.layTex = b.layTex or {}
+    for i, l in ipairs(p.layers or {}) do
+        local t = b.layTex[i]
+        if not t then
+            t = b:CreateTexture(nil, "ARTWORK", nil, math.min(7, i))
+            b.layTex[i] = t
+        end
+        if l.atlas then t:SetAtlas(l.atlas, false) else t:SetTexture(l.file); t:SetTexCoord(0, 1, 0, 1) end
+        if l.tc then t:SetTexCoord(unpack(l.tc)) end
+        local c = l.color or { 1, 1, 1, 1 }
+        t:SetVertexColor(c[1], c[2], c[3], c[4] or 1)
+        t.ratio = l.ratio or 1
+        -- a round picture: through a round mask, as the addon draws it
+        if l.round then
+            if not t.roundMask then
+                t.roundMask = b:CreateMaskTexture()
+                t.roundMask:SetTexture("Interface\\CHARACTERFRAME\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+                t.roundMask:SetAllPoints(t)
+            end
+            if not t.masked then t:AddMaskTexture(t.roundMask); t.masked = true end
+        elseif t.masked then
+            t:RemoveMaskTexture(t.roundMask); t.masked = nil
+        end
+        t:Show()
+    end
+    for i = #(p.layers or {}) + 1, #b.layTex do b.layTex[i]:Hide() end
+    if p.label then
+        if not b.layLabel then
+            b.layLabel = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        end
+        -- where the addon put its text (a count in the middle, a caption below)
+        local pt = p.label.point or "CENTER"
+        b.layLabel:ClearAllPoints()
+        if pt == "BOTTOMRIGHT" then b.layLabel:SetPoint("CENTER", b, "BOTTOMRIGHT", -1, 1)     -- (a count in the corner)
+        elseif pt:find("BOTTOM") then b.layLabel:SetPoint("TOP", b, "BOTTOM", 0, 2)
+        elseif pt:find("TOP") then b.layLabel:SetPoint("BOTTOM", b, "TOP", 0, -2)
+        else b.layLabel:SetPoint("CENTER") end
+        b.layLabel:SetText(p.label.text)
+        b.layLabel:SetTextColor(p.label.r, p.label.g, p.label.b)
+        b.layLabel:Show()
+    elseif b.layLabel then
+        b.layLabel:Hide()
+    end
+    -- the layers keep their size against the button as it grows and shrinks with the zoom, and
+    -- so does the text (the addon's: a number about half its circle's height)
+    local function Fit()
+        local s = b:GetWidth() or 0
+        local fs = b.layLabel
+        if fs and fs:IsShown() then
+            local h = floor(clamp(s * 0.55, 6, 18) + 0.5)
+            if fs.h ~= h then
+                local file, _, flags = fs:GetFont()
+                if file then fs:SetFont(file, h, flags or ""); fs.h = h end
+            end
+        end
+        for _, t in ipairs(b.layTex) do
+            if t:IsShown() then
+                local ins = s * (1 - (t.ratio or 1)) / 2
+                t:ClearAllPoints()
+                t:SetPoint("TOPLEFT", b, "TOPLEFT", ins, -ins)
+                t:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -ins, ins)
+            end
+        end
+    end
+    if not b.layHooked then b.layHooked = true; b:HookScript("OnSizeChanged", function() if b.layOn then Fit() end end) end
+    b.layOn = (p.layers or p.label) and true or nil
+    Fit()
+end
+
+-- Which plugin's addon an icon set is (CloudeMap.Map.Claim): by the addon's name, or by its
+-- icons (the claim's own test, on one of them); nil when none has claimed it. Told once per ref.
+B.claimOf = setmetatable({}, { __mode = "k" })
+function B.ClaimOf(ref, icons, libName)
+    local who = B.claimOf[ref]
+    if who ~= nil then return who or nil end
+    local first = next(icons)
+    if first == nil then return nil end          -- (nothing to tell it by yet)
+    who = false
+    local name = RefName(ref, libName)
+    for n, c in pairs(B.claims) do
+        if name == n then who = n break end
+        if c.owns then
+            local ok, yes = pcall(c.owns, first)
+            if ok and yes then who = n break end
+        end
+    end
+    B.claimOf[ref] = who
+    return who or nil
+end
+function B.HbdDirty()
+    hbdDirty = true
+    for ref in pairs(B.claimOf) do B.claimOf[ref] = nil end
 end
 
 local function RebuildHBD(known)
@@ -222,20 +501,37 @@ local function RebuildHBD(known)
         local ok, l = pcall(stub, "HereBeDragons-2.0", true)
         if ok and type(l) == "table" then hbd = l end
     end
+    local claims, claimed = B.claims, nil
+    if claims and next(claims) then claimed = {} end
     for libName, lib in pairs(libs) do
         for ref, icons in pairs(lib.worldmapPinRegistry) do
             -- Spy's own sets are drawn from its data (SpyPins); its map notes share WorldMapFrame
             -- as their key with other addons, so those are left out one by one below
             local S = _G.Spy
             if type(icons) == "table" and not (type(S) == "table" and (ref == S or ref == rawget(S, "EncounterRef"))) then
-                local name = RefName(ref, libName)
+                local okOwner, errOwner = pcall(B.RefOwner, ref, icons)
+                if not okOwner then B.ownerErr = errOwner end
+                local who = claimed and B.ClaimOf(ref, icons, libName)
+                if who then
+                    -- (a plugin draws these: handed to it below, nothing drawn here)
+                    local list = claimed[who] or {}
+                    claimed[who] = list
+                    local records = type(lib.worldmapPins) == "table" and lib.worldmapPins or {}
+                    for icon, data in pairs(icons) do
+                        if #list >= MAX_PER_SOURCE then break end
+                        if type(data) ~= "table" then data = records[icon] end
+                        local ok, pin = pcall(IconPin, icon, data, known, hbd, true)
+                        if ok and pin then list[#list + 1] = pin end
+                    end
+                else
+                local name = RefName(ref, libName) or UnknownName(ref)
                 local id = "addon:" .. name
                 local list = lists[id]
                 if not list then
                     list = {}
                     lists[id] = list
                     if not P.cats[id] then
-                        P.RegisterCategory(id, { name = name, addon = name, order = ORDER_HBD, minScale = 0.8, size = 18, color = { 1, 1, 1, 1 } })
+                        P.RegisterCategory(id, { name = name, addon = name, order = ORDER_HBD, minScale = 0.8, size = 18, minSize = 16, color = { 1, 1, 1, 1 } })
                     end
                 end
                 if P.IsEnabled(id) then
@@ -248,7 +544,14 @@ local function RebuildHBD(known)
                         if ok and pin then list[#list + 1] = pin end
                     end
                 end
+                end
             end
+        end
+    end
+    if claimed then
+        for who, c in pairs(claims) do
+            local ok, err = pcall(c.fn, claimed[who] or {})
+            if not ok then B.claimErr = who .. ": " .. tostring(err) end
         end
     end
     for id, list in pairs(lists) do
@@ -887,7 +1190,7 @@ function ns.ShowCopy(text)
         local f = CreateFrame("Frame", "CloudeMapCopyFrame", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
         f:SetSize(620, 360)
         f:SetPoint("CENTER")
-        f:SetFrameStrata("DIALOG")
+        ns.Strata(f, "menu")
         if f.SetBackdrop then
             f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
             f:SetBackdropColor(0.05, 0.05, 0.07, 0.95)
@@ -940,10 +1243,21 @@ do
 end
 
 function B.Refresh() hbdDirty, hnDirty = true, true end
+function B.HasPinLib() return next(libs) ~= nil end
 
 function B.Status()
     local names = {}
-    for n in pairs(libs) do names[#names + 1] = n end
+    for n, lib in pairs(libs) do
+        -- (how many icon sets and icons it holds now, and whose)
+        local sets, icons, who = 0, 0, {}
+        for ref, list in pairs(lib.worldmapPinRegistry) do
+            sets = sets + 1
+            if type(list) == "table" then for _ in pairs(list) do icons = icons + 1 end end
+            local okn, nm = pcall(RefName, ref, n)
+            who[#who + 1] = okn and nm or ("?" .. tostring(B.unknownRefs[ref] or ""))
+        end
+        names[#names + 1] = ("%s (%d sets, %d icons: %s)"):format(n, sets, icons, #who > 0 and table.concat(who, ", ") or "none")
+    end
     table.sort(names)
     local HN = HandyNotes()
     local plugins = 0
@@ -988,7 +1302,8 @@ function B.Status()
         B.questie == nil and "not seen" or (B.questie and "read" or "frames not available"),
         #names > 0 and table.concat(names, ", ") or "none found",
         HN and (plugins .. " plugins") or "not loaded",
-        B.err and (" | last error: " .. tostring(B.err)) or "")
+        (B.err and (" | last error: " .. tostring(B.err)) or "") .. (B.ownerErr and (" | owner lookup error: " .. tostring(B.ownerErr)) or "")
+            .. (B.claimErr and (" | plugin's pins error: " .. tostring(B.claimErr)) or ""))
 end
 
 function B.Tick()
