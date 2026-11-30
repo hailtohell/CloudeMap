@@ -54,7 +54,8 @@ starting point for characters that have none yet)
 - Pointer readout: zone, level range, position and distance from you in yards.
 - Level ranges coloured by faction: green yours, orange contested, red enemy.
 - Zoom level shown while zooming: x1 is the whole world, the wheel steps through round figures (x1.5, x2, x3 … x24, x32 …),
-  up to about x84, close to the minimap's nearest zoom.
+  up to about x650 in the normal-size window, close to the minimap's nearest zoom (the closest
+  zoom is the same detail at any window size, so a bigger window shows a lower figure for it).
 - Toolbar: Options, Favorites, all pins on/off, parchment/satellite, Follow, plus Gathering,
   Dungeon Journal and BG when available. The buttons show when the pointer comes near them (or always:
   Options → Looks). **Right-drag** a button to move it; the order is kept, with an order of its
