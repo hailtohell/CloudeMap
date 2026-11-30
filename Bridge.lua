@@ -394,6 +394,14 @@ end
 -- texture and data, whether or not the game's own map is open.
 ---------------------------------------------------------------------------
 local qLast, qDirty = 0, true
+-- a quest taken, handed in or dropped: Questie redraws its icons a moment later, so read it soon
+-- (within a second) and once more a little after (B.qSoon), not at the next 15 s round
+B.qEvents = CreateFrame("Frame")
+for _, e in ipairs({ "QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_REMOVED" }) do pcall(B.qEvents.RegisterEvent, B.qEvents, e) end
+B.qEvents:SetScript("OnEvent", function()
+    qDirty = true
+    B.qSoon = (GetTime and GetTime() or 0) + 2.5
+end)
 local QTYPES = { complete = "questie", monster = "questie", item = "questie", object = "questie", event = "questie",
                  available = "questie_avail" }
 
@@ -1018,6 +1026,7 @@ function B.Tick()
     local qDue
     if _G.QuestieLoader then
         if qDirty and now - qLast >= 1 then qDue = true
+        elseif B.qSoon and now >= B.qSoon then qDue, B.qSoon = true, nil
         elseif now - qLast >= 15 then qDue = true
         elseif now - qLast >= 2 and (B.qTaken or 0) == 0 then qDue = true
         -- the hero's zone, every 5 s: read again when anything there changed (or the hero moved on)

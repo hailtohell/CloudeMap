@@ -66,12 +66,8 @@ local function NewBlob(view, canvas)
     f:SetFrameLevel(canvas:GetFrameLevel() + 2)
     f:SetFillTexture(FILL)
     f:SetBorderTexture(EDGE)
-    pcall(function()
-        f:EnableSmoothing(true)
-        f:EnableMerging(true)
-        f:SetMergeThreshold(0.1)
-        f:SetNumSplinePoints(30)
-    end)
+    -- (the game's own settings, as Blizzard's map leaves them: smoothing and merging on with a
+    -- merge threshold dropped one of a quest's areas, e.g. one arm of Breaking the Keystone's V)
     return f
 end
 

@@ -2256,7 +2256,7 @@ function ns.FillMenu(m, items)
         row:SetHeight(head and 16 or 18)
         row:EnableMouse(not head)
         row.label:ClearAllPoints()
-        -- (a star left of the entry: Favourites, Menus.lua)
+        -- (a star left of the entry: Favorites, Menus.lua)
         local pad = (it.fav and ns.SetStar) and 18 or 0
         if ns.SetStar then ns.SetStar(row, it.fav, 4) end
         if head or it.kind == "action" then
@@ -2280,7 +2280,7 @@ function ns.FillMenu(m, items)
         end
         Paint(row)
         row:Show()
-        -- a slider (a Looks slider starred into Favourites): its name and value, and the bar at the right
+        -- a slider (a Looks slider starred into Favorites): its name and value, and the bar at the right
         local sw = 0
         if it.kind == "slider" and ns.SliderRow then
             row.box:Hide(); row.check:Hide()
@@ -2462,7 +2462,7 @@ local function CreateOptions(anchor)
             set(v)
             label:SetText(text(v))
         end)
-        -- its star (Favourites): the slider itself shows there too
+        -- its star (Favorites): the slider itself shows there too
         if fav and get and ns.Fav then
             s.get = get
             s.starRow = CreateFrame("Frame", nil, sizeMenu.body)
@@ -2629,7 +2629,7 @@ local function CreateOptions(anchor)
     switchItems[#switchItems + 1] = { kind = "check", text = "Always show the map's buttons", on = function() return db.toolsAlways == true end,
         tip = "Off: the buttons in the map's corner show when the pointer comes near them.\nOn: they are always there.",
         click = function() db.toolsAlways = (db.toolsAlways ~= true) or nil end }
-    -- (each can be starred into the Favourites list, Menus.lua)
+    -- (each can be starred into the Favorites list, Menus.lua)
     for i, key in ipairs({ "vanilla", "fade", "revealAll", "caves", "tools" }) do
         if switchItems[i] and ns.Fav then ns.Fav.Register("look:" .. key, switchItems[i]) end
     end
@@ -2642,7 +2642,7 @@ local function CreateOptions(anchor)
             if sr then
                 sr:ClearAllPoints()
                 sr:SetPoint("TOPLEFT", sizeMenu.body, "TOPLEFT", 8, y + 3)
-                it:SetValue(it.get())                   -- (it may have moved in Favourites)
+                it:SetValue(it.get())                   -- (it may have moved in Favorites)
             end
             it:ClearAllPoints()
             it:SetPoint("TOPLEFT", sizeMenu.body, "TOPLEFT", 12, y - 18)
@@ -3041,10 +3041,10 @@ local function CreateUI()
         function() return db.pinsOff and "Show the pins" or "Hide all pins" end,
         "Interface\\Icons\\Spell_Holy_MindVision")
     allPins.SetOn(not db.pinsOff)
-    -- the Favourites list: the entries starred in Options (Menus.lua)
+    -- the Favorites list: the entries starred in Options (Menus.lua)
     local favBtn
     favBtn = MakeButton(tools, "", 22, function() if ns.Fav then ns.Fav.Toggle_(favBtn) end end,
-        "Favourites: the entries you starred in Options.\nRight-drag an entry in the list to change their order.",
+        "Favorites: the entries you starred in Options.\nRight-drag an entry in the list to change their order.",
         "Interface\\Icons\\Spell_Arcane_StarFire")
     favBtn.SetOn(true)
     tools.list = { options, favBtn, allPins, modeBtn, followBtn }

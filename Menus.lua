@@ -150,7 +150,7 @@ local function Pct(name) return function(v) return ("%s: %d%%"):format(name, flo
 ---------------------------------------------------------------------------
 local LOOK_H = 46                    -- the height the sliders add to an open entry
 
--- Which entries are open (shared: a pin type open in the Pins list is open in Favourites too),
+-- Which entries are open (shared: a pin type open in the Pins list is open in Favorites too),
 -- and each list's sliders, by its body and the pin type
 ns.openLook = ns.openLook or {}
 local lookCache = {}
@@ -231,7 +231,7 @@ function ns.LookDone(parent, placed)
     for _, l in pairs(lookCache[parent] or {}) do if not placed[l] then HideLook(l) end end
 end
 
--- A slider entry in a FillMenu list (a Looks slider starred into Favourites): one per item and
+-- A slider entry in a FillMenu list (a Looks slider starred into Favorites): one per item and
 -- list, its name and value at x, the bar at the row's right. Returns the width it needs.
 local sliderCache = {}
 function ns.SliderRow(row, parent, it, x, placed)
@@ -313,7 +313,7 @@ function ns.PinMenuFill(pinMenu, rows, refresh)
         row:SetHeight(h)
         row.label:ClearAllPoints()
         row:EnableMouse(kind ~= "head")
-        -- (a pin type's star, left of its checkbox: Favourites)
+        -- (a pin type's star, left of its checkbox: Favorites)
         ns.SetStar(row, kind == "pin" and ("pin:" .. id) or nil, 4 + (indent or 0))
         local starPad = kind == "pin" and 18 or 0
         if kind == "pin" or kind == "all" then
@@ -436,8 +436,8 @@ function ns.PinMenuFill(pinMenu, rows, refresh)
 end
 
 ---------------------------------------------------------------------------
--- Favourites: a star left of an entry's name (off until clicked) puts the entry in the
--- Favourites list, opened from its own button on the map. db.favs = { key, ... } in the order
+-- Favorites: a star left of an entry's name (off until clicked) puts the entry in the
+-- Favorites list, opened from its own button on the map. db.favs = { key, ... } in the order
 -- they were starred. Keys: "pin:<category>", "look:<name>", "opt:<name>".
 -- An entry is a FillMenu item ({ kind, text, on, click, tip, fav = key }); the lists register
 -- theirs (ns.Fav.Register), pin types are made from the registry when asked for.
@@ -525,7 +525,7 @@ function ns.AddStar(row)
     s:SetScript("OnEnter", function(self)
         if not GameTooltip then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText(Fav.Is(self.key or "") and "Take it out of the favourites" or "Add to the favourites", 1, 1, 1)
+        GameTooltip:SetText(Fav.Is(self.key or "") and "Take it out of the favorites" or "Add to the favorites", 1, 1, 1)
         GameTooltip:Show()
     end)
     s:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -559,14 +559,14 @@ function ns.SetStar(row, key, x)
     s:Show()
 end
 
--- every star on show painted again, and the favourites list made again if it is open
+-- every star on show painted again, and the favorites list made again if it is open
 function Fav.Changed()
     for st in pairs(Fav.stars) do if st:IsShown() then ns.PaintStar(st) end end
     if Fav.onChange then pcall(Fav.onChange) end
     if Fav.menu and Fav.menu:IsShown() then Fav.Fill() end
 end
 
--- the Favourites list, above its button
+-- the Favorites list, above its button
 function Fav.Fill()
     local m = Fav.menu
     local items = {}
@@ -582,7 +582,7 @@ function Fav.Fill()
     Fav.Wire(m)
 end
 
--- Right-drag an entry up or down the Favourites list: it takes the place of the one under the
+-- Right-drag an entry up or down the Favorites list: it takes the place of the one under the
 -- pointer (db.favs in that order). Runs only while an entry is dragged.
 function Fav.Wire(m)
     for _, row in ipairs(m.rows) do
@@ -658,7 +658,7 @@ function Fav.Toggle_(btn)
     m:Show()
 end
 
--- A list that opens above a map button (another list of the button row, like Favourites):
+-- A list that opens above a map button (another list of the button row, like Favorites):
 -- ns.ButtonMenu(fill) returns toggle(btn); fill(menu) fills it (ns.FillMenu). A click elsewhere
 -- closes it. ns.buttonMenus: those made, so the row stays shown while one is open.
 ns.buttonMenus = {}

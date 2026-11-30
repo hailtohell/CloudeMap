@@ -14,7 +14,7 @@ project: features and fixes follow what I need in game, but feedback is welcome.
 **Inspired by Carbonite.** Thanks to its developers. No Carbonite code was reused; CloudeMap is
 written from scratch.
 
-Version 0.22.2 · SavedVariables: CloudeMapCharDB (per character; CloudeMapDB is the account-wide
+Version 0.22.3 · SavedVariables: CloudeMapCharDB (per character; CloudeMapDB is the account-wide
 starting point for characters that have none yet)
 
 ---
@@ -54,7 +54,7 @@ starting point for characters that have none yet)
 - Level ranges coloured by faction: green yours, orange contested, red enemy.
 - Zoom level shown while zooming: x1 is the whole world, the wheel steps through round figures (x1.5, x2, x3 … x24, x32 …),
   up to about x84, close to the minimap's nearest zoom.
-- Toolbar: Options, Favourites, all pins on/off, parchment/satellite, Follow, plus Gathering,
+- Toolbar: Options, Favorites, all pins on/off, parchment/satellite, Follow, plus Gathering,
   Dungeon Journal and BG when available. The buttons show when the pointer comes near them (or always:
   Options → Looks). **Right-drag** a button to move it; the order is kept, with an order of its
   own while the Dungeon Journal's or a battleground's map is shown.
@@ -65,8 +65,8 @@ starting point for characters that have none yet)
   tracked** (a click steps between them), the update cap, Dungeon Journal sync and, last, a
   **Shortcut** to open and close the map (left click, then press a key; right click clears it; it
   doesn't change your game key bindings). A click anywhere else closes the menu.
-- **Favourites:** the star left of an entry (pin types, Looks switches and sliders, Quests, update
-  cap, Dungeon Journal sync) puts it in the Favourites list, its own button on the map, where it
+- **Favorites:** the star left of an entry (pin types, Looks switches and sliders, Quests, update
+  cap, Dungeon Journal sync) puts it in the Favorites list, its own button on the map, where it
   works the same, sliders included. Right-drag an entry in the list to change the order.
 - A list taller than the screen scrolls with the mouse wheel.
 - Where zones overlap, the one under the pointer (or yours) is drawn on top, and WoW Forever's new
