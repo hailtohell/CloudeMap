@@ -1031,7 +1031,9 @@ function tcache.DrawPins(c, list, sz)
                     -- (an addon's icon of several pictures and a text: Bridge.lua's ns.PinLayers)
                     if (p.layers or p.label or b.layOn) and ns.PinLayers then pcall(ns.PinLayers, b, p) end
                     b.base = p.size or sz
-                    b:SetFrameLevel(pinsFrame:GetFrameLevel() + 1 + (p.level or 0))     -- (level: what lies on top)
+                    -- (level: what lies on top; base + 2, so level -1 is still above the pins frame and
+                    -- the map's art, below every other pin; the highest, 30, stays under the hero's arrow)
+                    b:SetFrameLevel(pinsFrame:GetFrameLevel() + 2 + (p.level or 0))
                     b.ax = nil
                 end
                 -- (a pin can size itself from how wide its zone is on screen: RareScanner's spots)

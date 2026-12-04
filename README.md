@@ -14,7 +14,7 @@ project: features and fixes follow what I need in game, but feedback is welcome.
 **Inspired by Carbonite.** Thanks to its developers. No Carbonite code was reused; CloudeMap is
 written from scratch.
 
-Version 0.22.4 · SavedVariables: CloudeMapCharDB (per character; CloudeMapDB is the account-wide
+Version 0.22.5 · SavedVariables: CloudeMapCharDB (per character; CloudeMapDB is the account-wide
 starting point for characters that have none yet)
 
 ---
@@ -37,8 +37,10 @@ starting point for characters that have none yet)
   A cave or basement shows while you're in it or the pointer is over it; a building's inside
   (Stormwind's, Orgrimmar's and every town's, each building whole, all its rooms joined through
   their doorways, as the minimap shows it) only while you're in it. You count as inside only
-  where its floor is actually drawn. Ironforge and the Undercity show their halls while you're
-  on the city's map. Switch: Options → Looks.
+  where its floor is actually drawn. Where places overlap (a building over its cellar, a dungeon's
+  halls beside a cave), the game's room name in the minimap's zone text picks the one you're in;
+  without one, a building's inside comes before its cellar. Ironforge and the Undercity show their
+  halls while you're on the city's map. Switch: Options → Looks.
 
 ### Window
 - Move, resize, set opacity; position and size are remembered. Below full opacity the window is

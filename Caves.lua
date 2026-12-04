@@ -165,18 +165,53 @@ end
 
 -- the smallest place at a canvas point: on one of its pictures (sc: for the pointer, at least
 -- HOVER_PX on screen); cities: Ironforge's and the Undercity's too
-local function At(x, y, sc, cities)
-    local best, area
+-- a place's rooms named as the minimap's zone text is now (the game names some rooms - an inn's
+-- taproom, a mine's shaft - and shows that name while you're in them; CaveData's 8th field: texts,
+-- or AreaTable IDs asked of the game in the player's language)
+local areaName = {}
+local function Named(p, zone)
+    local names = p.c[8]
+    if not (names and zone and zone ~= "") then return false end
+    for _, n in ipairs(names) do
+        if type(n) == "number" then
+            if areaName[n] == nil then
+                local ok, info = pcall(C_Map.GetAreaInfo, n)
+                areaName[n] = ok and type(info) == "string" and info or false
+            end
+            n = areaName[n]
+        end
+        if n and n == zone then return true end
+    end
+    return false
+end
+
+-- zone: the minimap's zone text, for the hero. Of the places there, the smallest, but a building's
+-- inside before its cellar under it (with no height to tell them apart, the rooms you walk in are the
+-- likelier) - unless some of them have a room named as where you are and the others don't: then
+-- those. (A name they all share says nothing: the game often names a building's every room, cellar
+-- too, after the village.)
+local cand = {}
+local function At(x, y, sc, cities, zone)
+    wipe(cand)
+    local named = 0
     for _, p in ipairs(C.places) do
         -- (a building's inside: only for the hero, never the pointer, or every roof would open)
         if (cities or not p.city) and not (sc and p.inner) then
             local w, h = p.x2 - p.x1, p.y2 - p.y1
             if x >= p.x1 and x <= p.x2 and y >= p.y1 and y <= p.y2
-               and (not sc or max(w, h) * sc >= HOVER_PX) then
-                local a = w * h
-                if (not area or a < area) and Over(p, x, y) then best, area = p, a end
+               and (not sc or max(w, h) * sc >= HOVER_PX) and Over(p, x, y) then
+                local hit = Named(p, zone)
+                if hit then named = named + 1 end
+                cand[#cand + 1] = p
+                p.hit, p.area = hit, w * h
             end
         end
+    end
+    local useNames = named > 0 and named < #cand
+    local best, bestR, bestA
+    for _, p in ipairs(cand) do
+        local r = (useNames and not p.hit and 2 or 0) + (p.inner and 0 or 1)
+        if not best or r < bestR or (r == bestR and p.area < bestA) then best, bestR, bestA = p, r, p.area end
     end
     return best
 end
@@ -204,7 +239,8 @@ function ns.CaveUpdate(hover, hx, hy, px, py, sc)
         -- a cave: indoors (the minimap shows its inside then) and in its box
         local inside = IsIndoors and IsIndoors()
         if inside and px then
-            local p = At(px, py, nil, false)
+            local okZ, zone = pcall(GetMinimapZoneText)
+            local p = At(px, py, nil, false, okZ and zone or nil)
             if p then want[p] = true end
         end
         if hover and hx then

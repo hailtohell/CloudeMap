@@ -29,6 +29,8 @@
 --       onTooltip = function(tooltip, pin) end,    -- replaces the default tooltip
 --       onClick = function(pin, button) end,
 --       onEnter = function(frame, pin) end,        -- takes the hover over entirely (with onLeave)
+--       level = 0,                             -- which pins lie on top: higher over lower, -1 under
+--                                              --   every other pin (still over the map), at most 30
 --       alpha = 0.6,                           -- its own opacity (times the type's opacity slider)
 --       dx = 0, dy = 0,                        -- a few screen pixels off its point (right, up)
 --       nx = 0, ny = 0,                        -- the same in the pin's own drawn size: 1 = one pin

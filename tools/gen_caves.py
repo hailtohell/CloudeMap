@@ -29,7 +29,6 @@ sys.path.insert(0, os.path.join(OM, "tools", "map-caves"))
 from wmo import World, BUILD, cave_kind, chunks, INTERIOR      # noqa: E402
 import struct                                                  # noqa: E402
 
-NEAR = 8                          # yards between pieces that make one cave
 GRID = 16                         # a picture's floor mask: GRID x GRID cells
 ALPHA = 0.25                      # a pixel this opaque is floor
 SHARE = 0.3                       # a cell is floor when this much of it is
@@ -79,8 +78,74 @@ def buildings(p, groups):
                 parent[b] = a
     sets = {}
     for g, box in groups:
-        sets.setdefault(find(g) if g in parent else ("own", g), []).append((g, box))
+        # (a group bigger than SPLIT is left out: a street, a district's square or a valley flagged
+        # inside, whose picture showed a whole district at once - Stormwind's Trade District)
+        if g in parent:
+            sets.setdefault(find(g), []).append((g, box))
     return list(sets.values())
+
+
+# Room names: the game names some WMO groups (WMOAreaTable: an inn's taproom, a keep's hall, a mine's
+# shaft), and the minimap's zone text shows that name while you're in it (GetMinimapZoneText). Each
+# place keeps the names of its groups, so Caves.lua can tell which of two places on the same spot
+# you're in (a building's inside or its cellar under it). A name is the table's own text or, without
+# one, an AreaTable ID (Caves.lua asks the game for its name, in the player's language).
+AREAS = {}
+for r in world.table("WMOAreaTable"):
+    name = (r.get("AreaName_lang") or "").strip()
+    try:
+        at = int(r.get("AreaTableID") or 0)
+        key = (int(r["WMOID"]), int(r["WMOGroupID"]))
+        nset = int(r.get("NameSetID") or 0)
+    except ValueError:
+        continue
+    val = name or at or None
+    if val:
+        AREAS.setdefault(key, {})[nset] = val
+_gids = {}
+
+
+def group_ids(fid):
+    """a WMO's groups' own IDs (each group file's MOGP uniqueID, what WMOAreaTable names), by group"""
+    if fid in _gids:
+        return _gids[fid]
+    ids = []
+    try:
+        rc = dict(chunks(world.read(fid) or b""))
+        ng = struct.unpack_from("<I", rc["MOHD"], 4)[0]
+        gfid = rc.get("GFID", b"")
+        for g in range(min(ng, len(gfid) // 4)):
+            gid = None
+            try:
+                gc = dict(chunks(world.read(struct.unpack_from("<I", gfid, g * 4)[0]) or b""))
+                if "MOGP" in gc and len(gc["MOGP"]) >= 60:
+                    gid = struct.unpack_from("<i", gc["MOGP"], 56)[0]
+            except Exception:
+                pass
+            ids.append(gid)
+    except Exception:
+        pass
+    _gids[fid] = ids
+    return ids
+
+
+def pick(names):
+    return names.get(0, next(iter(names.values()))) if names else None
+
+
+def room_names(p, groups):
+    """the names of a placed WMO's groups, as a set"""
+    root = world.roots.get(p["fid"])
+    if not root or not AREAS:
+        return set()
+    wid, ids, out = root["wid"], group_ids(p["fid"]), set()
+    for g, _ in groups:
+        gid = ids[g] if g < len(ids) else None
+        v = gid is not None and pick(AREAS.get((wid, gid)))
+        if v:
+            out.add(v)
+    # (not the whole WMO's name, group -1: a building's inside and its cellar would share it)
+    return out
 
 
 def overlap(a, b):
@@ -141,7 +206,7 @@ for (cont, uid), p in sorted(world.placed.items()):
     path = world.paths.get(p["fid"], str(p["fid"]))
     if (cont, uid) in city_wmo or "gmdungeon" in path:
         continue
-    kind = None
+    kind, taken = None, set()
     if cave_kind(path):
         groups, kind = world.cave_groups(p), "cave"
     elif BASEMENTS:
@@ -151,44 +216,42 @@ for (cont, uid), p in sorted(world.placed.items()):
     if kind:
         out, b = pictures(p, groups) if groups else ([], None)
         if out and not in_city(cont, b):
-            pieces.append(dict(cont=cont, box=b, out=out, path=path, kind=kind))
-            continue
+            pieces.append(dict(cont=cont, box=b, out=out, path=path, kind=kind, names=room_names(p, groups)))
+            if kind == "cave":
+                continue
+            # (a building with a cellar: the cellar is its basement, the rest still its inside -
+            # Lakeshire's inn had only its cellar)
+            taken = {g for g, _ in groups}
     # (a building's inside, a city's ones too: each building its own, never joined to another)
     if INTERIORS and not cave_kind(path):
-        groups = world.inside(p)
+        groups = [(g, box) for g, box in world.inside(p) if g not in taken]
         out, b = pictures(p, groups)
         if not out:
             continue
         if max(b[2] - b[0], b[3] - b[1]) <= SPLIT:
-            inners.append(dict(cont=cont, box=list(b), out=out, paths={path}, kind="interior"))
+            inners.append(dict(cont=cont, box=list(b), out=out, paths={path}, kind="interior", names=room_names(p, groups)))
         else:
             # a whole city in one WMO (Stormwind, Orgrimmar, Darnassus): each building on its own,
             # its rooms together (the ones joined through doorways), as the minimap shows them
             for part in buildings(p, groups):
                 o, gb = pictures(p, part)
                 if o:
-                    inners.append(dict(cont=cont, box=list(gb), out=o, paths={path}, kind="interior"))
+                    inners.append(dict(cont=cont, box=list(gb), out=o, paths={path}, kind="interior", names=room_names(p, part)))
 
 # pieces next to each other are one place (a tunnel's segments, a mine and its shaft); a cave and a
 # basement stay apart
-caves = []
-for pc in pieces:
-    for cv in caves:
-        b, q = cv["box"], pc["box"]
-        if cv["kind"] == pc["kind"] and cv["cont"] == pc["cont"] and q[0] <= b[2] + NEAR and q[2] >= b[0] - NEAR \
-                and q[1] <= b[3] + NEAR and q[3] >= b[1] - NEAR:
-            cv["out"] += pc["out"]
-            cv["box"] = [min(b[0], q[0]), min(b[1], q[1]), max(b[2], q[2]), max(b[3], q[3])]
-            cv["paths"].add(pc["path"])
-            break
-    else:
-        caves.append(dict(cont=pc["cont"], box=list(pc["box"]), out=list(pc["out"]), paths={pc["path"]}, kind=pc["kind"]))
+# each placed WMO its own place, never joined with its neighbours: the minimap shows only the one
+# you're in, and joined ones drew a cave over another at another height (Uldaman's entrance with
+# the mushroom caves beside it)
+caves = [dict(cont=pc["cont"], box=list(pc["box"]), out=list(pc["out"]), paths={pc["path"]}, kind=pc["kind"],
+              names=set(pc["names"])) for pc in pieces]
 caves.sort(key=lambda c: (c["kind"] != "cave", c["cont"], -c["box"][2], -c["box"][3]))
 n_cave = sum(1 for c in caves if c["kind"] == "cave")
 inners.sort(key=lambda c: (c["cont"], -c["box"][2], -c["box"][3]))
 caves += inners
 print(n_cave, "caves,", len(caves) - n_cave - len(inners), "basements,", len(inners), "building insides,",
       sum(len(c["out"]) for c in caves), "pictures")
+print(sum(1 for c in caves if c.get("names")), "places with room names (" + str(len(AREAS)), "named WMO groups in the game)")
 
 
 def mask(fid):
@@ -217,7 +280,18 @@ def entry(cv):
     cv["out"].sort(key=lambda o: o[0])
     flat = ", ".join("%s, %.1f, %.1f, %.1f, %.3f, %.3f, %.3f" % ('M .. "%d"' % o[1] if o[1] in MEND else "%d" % o[1], *o[2:])
                      for o in cv["out"])
-    return "{ %d, %.0f, %.0f, %.0f, %.0f, { %s } }" % (cv["cont"], *cv["box"], flat)
+    e = "{ %d, %.0f, %.0f, %.0f, %.0f, { %s }" % (cv["cont"], *cv["box"], flat)
+    kind = cv.get("kind")
+    names = sorted(cv.get("names") or (), key=lambda v: (isinstance(v, str), str(v)))
+    if names or kind not in (None, "cave"):
+        e += ", " + ('"%s"' % kind if kind not in (None, "cave") else "false")
+    if names:
+        e += ", { " + ", ".join(lua_str(v) if isinstance(v, str) else "%d" % v for v in names) + " }"
+    return e + " }"
+
+
+def lua_str(v):
+    return '"' + v.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
 with open(OUT, "w", encoding="utf-8", newline="\n") as f:
@@ -226,7 +300,8 @@ with open(OUT, "w", encoding="utf-8", newline="\n") as f:
 --   { continent (0 Eastern Kingdoms, 1 Kalimdor), minX, minY, maxX, maxY (world yards),
 --     { per picture, lowest floor first: file, centre X, Y, side (yards), rotation (radians),
 --       u1, v0 (texcoords 0..u1, v0..1 of the square) ... },
---     "basement" for a building's cellar, "interior" for a building's inside (shown only from in it) }
+--     "basement" for a building's cellar, "interior" for a building's inside (shown only from in it)
+--     or false for a cave, { room names: the game's names of its rooms, a text or an AreaTable ID } }
 -- caveCities: [city uiMapID] = the same, for Ironforge's and the Undercity's own buildings.
 --
 -- Made by gen_caves.py (build %s) with OpenMap's reader (github.com/openmap-world/openmap,
@@ -242,8 +317,6 @@ ns.caveData = {
     for cv in caves:
         name = ", ".join(sorted(p.rsplit("/", 1)[-1].replace(".wmo", "") for p in cv["paths"]))
         e = entry(cv)
-        if cv["kind"] != "cave":
-            e = e[:-2] + ', "%s" }' % cv["kind"]
         f.write("\t%s,   -- %s\n" % (e, name))
     f.write("}\n\nns.caveCities = {\n")
     for mid, cv in sorted(cities.items()):
