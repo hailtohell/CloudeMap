@@ -1455,3 +1455,29 @@ do
     end)
     B.MinimapButton = function() pcall(Make); return btn end
 end
+
+-- /cmap pins: the pins within 30 pixels of the pointer, with their type and what picture they
+-- were given (to find a pin drawn wrong)
+function ns.PinsHere()
+    local out = {}
+    local cx, cy = GetCursorPosition()
+    for _, b in ipairs(ns.pinBtns or {}) do
+        if b:IsVisible() and b.pin then
+            local x, y = b:GetCenter()
+            local sc = b:GetEffectiveScale()
+            if x and abs(x * sc - cx) <= 30 * sc + (b:GetWidth() * sc) / 2 and abs(y * sc - cy) <= 30 * sc + (b:GetHeight() * sc) / 2 then
+                local p, c, t = b.pin, b.cat or {}, b.icon
+                local atlas = t and t.GetAtlas and t:GetAtlas()
+                local file = t and t:GetTexture()
+                local tc = t and { t:GetTexCoord() }
+                for i, v in ipairs(tc or {}) do tc[i] = ("%.3f"):format(v) end
+                out[#out + 1] = ("%s | %s | given atlas=%s texture=%s | shown atlas=%s file=%s tc=%s | size %d%s"):format(
+                    tostring(c.id), tostring(p.name), tostring(type(p.atlas) == "table" and table.concat(p.atlas, "/") or p.atlas or (type(c.atlas) == "table" and "cat:" .. table.concat(c.atlas, "/") or c.atlas and "cat:" .. c.atlas)),
+                    tostring(p.texture or (c.texture and "cat:" .. tostring(c.texture))), tostring(atlas), tostring(file), table.concat(tc or {}, ","),
+                    floor(b:GetWidth() + 0.5), p.layers and (" | " .. #p.layers .. " layers") or "")
+            end
+        end
+    end
+    if #out == 0 then out[1] = "no pins near the pointer" end
+    return out
+end

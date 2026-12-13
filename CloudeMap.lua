@@ -3541,6 +3541,10 @@ SLASH_CLOUDEMAP2 = "/cloudemap"
 SlashCmdList.CLOUDEMAP = function(msg)
     msg = (msg or ""):lower():match("^%s*(.-)%s*$")
     local cmd, arg = msg:match("^(%S+)%s*(.-)$")
+    if msg == "pins" then                       -- (what the pins under the pointer are and show: Bridge.lua)
+        if ns.PinsHere then for _, l in ipairs(ns.PinsHere()) do Say(l) end end
+        return
+    end
     if msg == "debug" or msg == "status" then
         ns.capture = {}
         Debug()

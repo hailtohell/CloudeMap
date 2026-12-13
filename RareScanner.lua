@@ -243,10 +243,15 @@ local function RarePins(shown)
         local x, y = RSFix(poi.x) or gx, RSFix(poi.y) or gy
         if not (x and y) or x < 0 or x > 1 or y < 0 or y > 1 then return end
         local tex = poi.Texture
+        -- (newer RareScanner: one sheet of icons, MapIcons, and the icon's part of it in TexCoords,
+        -- left, right, top, bottom; without them the whole sheet was drawn)
+        local tc = poi.TexCoords
+        if not (type(tc) == "table" and type(tc[1]) == "number" and type(tc[4]) == "number") then tc = nil end
         list[#list + 1] = { map = mapID, x = x, y = y, name = type(poi.name) == "string" and poi.name or "RareScanner", poi = poi,
-            texture = tex, color = tex == nil and { 1, 0.3, 0.3, 1 } or nil, level = 3,      -- above its spots and guide steps
+            texture = tex, texCoord = tc, color = tex == nil and { 1, 0.3, 0.3, 1 } or nil, level = 3,      -- above its spots and guide steps
             onEnter = RSEnter, onLeave = RSLeave, onClick = RSClick }
         sig[#sig + 1] = mapID .. ":" .. tostring(poi.entityID) .. ":" .. floor(x * 1000) .. ":" .. floor(y * 1000) .. tostring(tex)
+            .. (tc and (":" .. floor(tc[1] * 1000) .. ":" .. floor(tc[3] * 1000)) or "")
     end
     local nDots, nGuide = 0, 0
     for _, n in ipairs(shown) do
