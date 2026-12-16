@@ -14,7 +14,7 @@ project: features and fixes follow what I need in game, but feedback is welcome.
 **Inspired by Carbonite.** Thanks to its developers. No Carbonite code was reused; CloudeMap is
 written from scratch.
 
-Version 0.22.6 · SavedVariables: CloudeMapCharDB (per character; CloudeMapDB is the account-wide
+Version 0.22.7 · SavedVariables: CloudeMapCharDB (per character; CloudeMapDB is the account-wide
 starting point for characters that have none yet)
 
 ---
@@ -30,7 +30,8 @@ starting point for characters that have none yet)
   while you pan and zoom.
 - Zone names show from zoom x2.5 to x10.
 - The zone under the pointer and your own zone are shown in full detail.
-- Cities take priority over the surrounding zone.
+- Cities take priority over the surrounding zone. The Undercity, under Tirisfal's ground, shows only
+  while you're in it or the pointer is on it.
 - Unexplored areas shown dimmed.
 - **Caves and insides** (satellite view): caves, mines, crypts, basements and buildings' insides
   are drawn as the game's minimap draws them, over the satellite terrain with the surface dimmed.
@@ -40,7 +41,7 @@ starting point for characters that have none yet)
   where its floor is actually drawn. Where places overlap (a building over its cellar, a dungeon's
   halls beside a cave), the game's room name in the minimap's zone text picks the one you're in;
   without one, a building's inside comes before its cellar. Ironforge and the Undercity show their
-  halls while you're on the city's map. Switch: Options → Looks.
+  halls while you're on the city's map or the pointer rests on one of them. Switch: Options → Looks.
 
 ### Window
 - Move, resize, set opacity; position and size are remembered. Below full opacity the window is
@@ -52,8 +53,9 @@ starting point for characters that have none yet)
 - Frame fades out when the pointer leaves, like Carbonite; map and text stay (can be switched off).
 - Two looks: flat and dark, or **vanilla style** (the game's own border, buttons, menus and
   sliders, drawn small to fit the window).
-- Title bar: your zone, its level range and your position.
-- Pointer readout: zone, level range, position and distance from you in yards.
+- Title bar: your zone, its level range, your subzone and your position.
+- Pointer readout: zone, level range, the subzone there (explored areas, as the game's map names
+  them), position and distance from you in yards.
 - Level ranges coloured by faction: green yours, orange contested, red enemy.
 - Zoom level shown while zooming: x1 is the whole world, the wheel steps through round figures (x1.5, x2, x3 … x24, x32 …),
   up to about x650 in the normal-size window, close to the minimap's nearest zoom (the closest
@@ -63,8 +65,8 @@ starting point for characters that have none yet)
   Options → Looks). **Right-drag** a button to move it; the order is kept, with an order of its
   own while the Dungeon Journal's or a battleground's map is shown.
 - Options: **Looks** (window opacity, pin, party pin, player marker and GatherMate pin sizes,
-  vanilla style with round minimap-style toolbar buttons, frame fade, parchment "reveal all zones"
-  from zoom x2.5, caves and insides, always show the buttons) and **Pins** each open their own
+  vanilla style with round minimap-style toolbar buttons, frame fade, parchment "reveal all"
+  from zoom x2.5 with "zones and cities" for the cities' maps too, caves and insides, always show the buttons) and **Pins** each open their own
   list right beside the menu (one at a time, a second click closes it), plus **Quests: all /
   tracked** (a click steps between them), the update cap, Dungeon Journal sync and, last, a
   **Shortcut** to open and close the map and a **Big map shortcut** (left click, then press a key;

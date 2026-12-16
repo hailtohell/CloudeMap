@@ -929,3 +929,34 @@ end
 function ns.ApplyStrata()
     for f, kind in pairs(ns.strataOf) do f:SetFrameStrata(ns.StrataFor(kind)) end
 end
+
+---------------------------------------------------------------------------
+-- Subzones beside the zone's name: the hero's from the game (GetSubZoneText: always known), the
+-- pointer's from the game's explored areas at that point (as its own map labels them on hover:
+-- an area not explored yet has no name here): the name in a lighter grey after the zone, or "".
+---------------------------------------------------------------------------
+local SUB_FMT = "  |cffd8d8d8%s|r"
+function ns.HeroSubzone(n)
+    local ok, sub = pcall(GetSubZoneText)
+    if not ok or type(sub) ~= "string" or sub == "" or sub == n.name then return "" end
+    return SUB_FMT:format(sub)
+end
+local subCache = {}
+function ns.SubzoneAt(n, x, y)
+    local E = C_MapExplorationInfo
+    if not (n and n.mapID and E and E.GetExploredAreaIDsAtPosition and CreateVector2D) then return "" end
+    if x < 0 or x > 1 or y < 0 or y > 1 then return "" end
+    -- (asked again only when the pointer moved a little: the readout runs 20 times a second)
+    local key = n.mapID * 1e6 + floor(x * 500) * 1000 + floor(y * 500)
+    if subCache.key == key then return subCache.text end
+    local text = ""
+    local ok, ids = pcall(E.GetExploredAreaIDsAtPosition, n.mapID, CreateVector2D(x, y))
+    if ok and type(ids) == "table" then
+        for _, id in ipairs(ids) do
+            local okN, name = pcall(C_Map.GetAreaInfo, id)
+            if okN and type(name) == "string" and name ~= "" and name ~= n.name then text = SUB_FMT:format(name); break end
+        end
+    end
+    subCache.key, subCache.text = key, text
+    return text
+end

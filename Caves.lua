@@ -5,7 +5,7 @@ local ADDON, ns = ...
 -- laid over the satellite tiles while you are inside one (the game says indoors, and you stand
 -- in its box) or the pointer is over one; a building's inside ("interior" in CaveData.lua) only
 -- while you are in it. Ironforge and the Undercity show their own buildings
--- while the game has you on the city's map (not for the pointer: their boxes are the whole city).
+-- while the game has you on the city's map, or while the pointer rests on one of their halls.
 -- Nothing runs on its own: CloudeMap.lua asks when the pointer, the hero or the map moved
 -- (ns.CaveUpdate), and redraws ask again (ns.CaveRefresh); going in or out of doors is an event.
 ---------------------------------------------------------------------------
@@ -244,7 +244,9 @@ function ns.CaveUpdate(hover, hx, hy, px, py, sc)
             if p then want[p] = true end
         end
         if hover and hx then
-            local p = At(hx, hy, sc)
+            -- (the cities too: the pointer resting on one of their halls shows them - the Undercity
+            -- can't be entered by the other faction, so this is the only way to see it)
+            local p = At(hx, hy, sc, true)
             if p then want[p] = true end
         end
     end

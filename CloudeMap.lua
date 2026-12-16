@@ -206,6 +206,7 @@ local function ShowSprite(s)
     t:SetSize(s.w, s.h)
     t:SetPoint("TOPLEFT", canvas, "TOPLEFT", s.x, -s.y)
     if s.grad then
+        t:SetAlpha(1)                     -- (its fade lives in the gradient: UpdateList)
         local g = s.grad
         pcall(t.SetGradient, t, g[1], CreateColor(1, 1, 1, g[2]), CreateColor(1, 1, 1, g[3]))
     else
@@ -243,7 +244,8 @@ local function UpdateList(list, vx1, vy1, vx2, vy2, off)
             local sc = s.rel and rs or scale
             local o = s.owner
             -- (Looks → reveal all zones: every zone's art from zoom x2.5 on, whatever the zone's size)
-            local all = o and db.revealAll and rs >= 2.5 * 0.999
+            -- (cities only with "Reveal: zones and cities": the Undercity's map lies over Tirisfal's ground)
+            local all = o and db.revealAll and rs >= 2.5 * 0.999 and (not o.isCity or db.revealCities)
             if (sc >= s.minS or all) and (not s.maxS or sc <= s.maxS)
                and s.x < vx2 and s.x + s.w > vx1 and s.y < vy2 and s.y + s.h > vy1 then
                 here = true
@@ -267,8 +269,21 @@ local function UpdateList(list, vx1, vy1, vx2, vy2, off)
             end
             if s.tsub ~= sub then s.tx:SetDrawLayer("ARTWORK", sub); s.tsub = sub end
             live = live + 1
-            if s.a ~= a then s.tx:SetAlpha(a); s.a = a end
-            if s.shade and s.sv ~= FOG then
+            if s.a ~= a then
+                if s.grad then
+                    -- (a feathered edge piece: its fade goes into its gradient. Its own alpha and the
+                    -- gradient's are the same vertex alpha in this client, so SetAlpha on it either
+                    -- undid the feather or was undone by it: the edge band of a fading map stayed
+                    -- behind as a hard-edged frame)
+                    local g, v = s.grad, s.shade and FOG or 1
+                    pcall(s.tx.SetGradient, s.tx, g[1], CreateColor(v, v, v, g[2] * a), CreateColor(v, v, v, g[3] * a))
+                    s.sv = s.shade and FOG or nil
+                else
+                    s.tx:SetAlpha(a)
+                end
+                s.a = a
+            end
+            if s.shade and s.sv ~= FOG and not s.grad then
                 local b = FOG
                 s.tx:SetVertexColor(b, b, b, 1)
                 s.sv = b
@@ -1367,10 +1382,14 @@ local function InRect(n, px, py, m)
     return px >= n.x - mx and px <= n.x + n.w + mx and py >= n.y - my and py <= n.y + n.h + my
 end
 
-local function CityAt(px, py)
-    if cityFocus and InRect(cityFocus, px, py, 0.1) then return cityFocus end
+-- (a city under the ground, the Undercity: its map lies over Tirisfal's ruins and the edge of
+-- Silverpine, so a position there doesn't uncover it - only the game putting the hero in it, plNode,
+-- or the pointer resting on it: hover)
+tcache.under = { [1458] = true }                -- (in tcache: the main chunk is at Lua's 200 locals)
+local function CityAt(px, py, hover)
+    if cityFocus and (hover or not tcache.under[cityFocus.mapID]) and InRect(cityFocus, px, py, 0.1) then return cityFocus end
     for _, n in ipairs(cityList) do
-        if InRect(n, px, py, 0) then return n end
+        if (hover or not tcache.under[n.mapID]) and InRect(n, px, py, 0) then return n end
     end
 end
 
@@ -1521,14 +1540,14 @@ local function UpdateFocus(dt)
         -- can lie over ground above it: Undercity's over the Ruins of Lordaeron in Tirisfal)
         if not heroZone then city = city or CityAt(plX, plY) end
     end
-    if not (following and plX and heroZone) then city = city or CityAt(px, py) end
+    if not (following and plX and heroZone) then city = city or CityAt(px, py, pointer and not (following and plX)) end
     cityFocus = city
 
     -- following: the pointer still uncovers the map it hovers (besides the hero's)
     hoverZone, hoverCity = nil, nil
     if following and plX and view:IsMouseOver() then
         local hx, hy = (cx - ox) / scale, (cy - oy) / scale
-        hoverCity = tcache.Dwell("hc", CityAt(hx, hy), dt)
+        hoverCity = tcache.Dwell("hc", CityAt(hx, hy, true), dt)
         if hoverCity == cityFocus then hoverCity = nil end
         hoverZone = tcache.Dwell("hz", Territory(hx, hy, hoverPrev, tcache.h) or PickZone(hx, hy), dt)
         hoverPrev = hoverZone
@@ -1607,7 +1626,18 @@ local function UpdateFocus(dt)
         if FadeStep(n, want, ZONE_PX0, ZONE_PX1, dt) then changed = true end
     end
     for _, n in ipairs(cityList) do
-        if FadeStep(n, n == cityFocus or n == hoverCity or n == plNode, CITY_PX0, CITY_PX1, dt) then changed = true end
+        local want = n == cityFocus or n == hoverCity or n == plNode
+        -- (the Undercity: only while the game has the hero in it, or the pointer is on its map itself;
+        -- nothing else keeps it - it lies over Tirisfal's ruins and the edge of Silverpine)
+        if tcache.under[n.mapID] then
+            want = n == plNode
+            if not want and view:IsMouseOver() then
+                local mx, my = CursorInView()
+                mx, my = (mx - ox) / scale, (my - oy) / scale
+                want = mx >= n.x and mx <= n.x + n.w and my >= n.y and my <= n.y + n.h
+            end
+        end
+        if FadeStep(n, want, CITY_PX0, CITY_PX1, dt) then changed = true end
     end
     tcache.fk.fading = changed
     if changed then dirty, tcache.pan = true, false end
@@ -1876,7 +1906,8 @@ local function UpdateCursor()
     local best = tcache.PickAt(px, py)
     if best then
         -- name (and level range), the position below it, and how far it is from the hero
-        local text = best.name .. ns.ZoneLevels(best) .. ("\n%.1f, %.1f"):format(100 * (px - best.x) / best.w, 100 * (py - best.y) / best.h)
+        local text = best.name .. ns.ZoneLevels(best) .. ns.SubzoneAt(best, (px - best.x) / best.w, (py - best.y) / best.h)
+            .. ("\n%.1f, %.1f"):format(100 * (px - best.x) / best.w, 100 * (py - best.y) / best.h)
         local cn, hn = best, plNode
         while cn and cn.level > 1 do cn = cn.parent end
         while hn and hn.level > 1 do hn = hn.parent end
@@ -1898,7 +1929,7 @@ function ns.HeroTitle(title)
     tcache.tAt = now
     local n = plNode
     if n and n.level and n.level >= 2 and plX then
-        title:SetText(("%s%s  |cffffffff%.1f, %.1f|r"):format(n.name, ns.ZoneLevels(n), 100 * (plX - n.x) / n.w, 100 * (plY - n.y) / n.h))
+        title:SetText(("%s%s%s  |cffffffff%.1f, %.1f|r"):format(n.name, ns.ZoneLevels(n), ns.HeroSubzone(n), 100 * (plX - n.x) / n.w, 100 * (plY - n.y) / n.h))
     elseif n and n.name then
         title:SetText(n.name)
     else
@@ -2637,10 +2668,17 @@ local function CreateOptions(anchor)
           click = function() db.noFade = (db.noFade ~= true) or nil end },
         -- parchment: every zone's own map drawn (zoomed in far enough), not only the hero's and the
         -- pointer's; pins stay as they are (the hero's and the pointer's zone)
-        { kind = "check", text = "Parchment: reveal all zones", on = function() return db.revealAll == true end,
-          tip = "On: every zone shows its own parchment map from zoom x2.5 on.\nOff: only your zone and the one under the pointer do.\nPins show for your zone and the one under the pointer either way.",
+        { kind = "check", text = "Parchment: reveal all", on = function() return db.revealAll and true or false end,
+          tip = "On: every zone shows its own parchment map from zoom x2.5 on (and the cities' maps,\nif the entry below says so).\nOff: only your zone and the one under the pointer do.\nPins show for your zone and the one under the pointer either way.",
           click = function()
-              db.revealAll = (db.revealAll ~= true) or nil
+              db.revealAll = (not db.revealAll) or nil
+              if ns.pins and ns.pins.onChange then ns.pins.onChange() end
+          end },
+        -- (what "reveal all" reveals: ticked, the cities too)
+        { kind = "check", text = "Reveal: zones and cities", on = function() return db.revealCities and true or false end,
+          tip = "What \"Parchment: reveal all\" uncovers.\nTicked: every zone's map and the cities' own maps too (the Undercity's over Tirisfal).\nUnticked: the zones' maps only.",
+          click = function()
+              db.revealCities = (not db.revealCities) or nil
               if ns.pins and ns.pins.onChange then ns.pins.onChange() end
           end },
         -- satellite: a cave's or mine's own minimap while you are inside it or the pointer is over it
@@ -2656,7 +2694,7 @@ local function CreateOptions(anchor)
         tip = "Off: the buttons in the map's corner show when the pointer comes near them.\nOn: they are always there.",
         click = function() db.toolsAlways = (db.toolsAlways ~= true) or nil end }
     -- (each can be starred into the Favorites list, Menus.lua)
-    for i, key in ipairs({ "vanilla", "fade", "revealAll", "caves", "tools" }) do
+    for i, key in ipairs({ "vanilla", "fade", "revealAll", "revealWhat", "caves", "tools" }) do
         if switchItems[i] and ns.Fav then ns.Fav.Register("look:" .. key, switchItems[i]) end
     end
     local function SizeLayout()
