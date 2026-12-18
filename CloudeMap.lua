@@ -864,6 +864,7 @@ end
 local function NewPinBtn(i)
     local b = CreateFrame("Button", nil, pinsFrame)
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    if db.clickThrough then b:EnableMouse(false); b.cmWasMouse = true end   -- (click through: ns.ApplyClickThrough)
     b.icon = b:CreateTexture(nil, "ARTWORK")
     b.icon:SetAllPoints()
     -- a click that is really the start of a drag goes on to the map underneath
@@ -1888,6 +1889,11 @@ end
 ns.PickAt = function(px, py) return tcache.PickAt(px, py) end
 -- a zone's node by its map ID (pings from the group are sent by map and position in it)
 ns.NodeOf = function(mapID) return byMap[mapID] end
+ns.ContNodes = function()                       -- (the continents: Draw.lua keeps strokes against them)
+    local t = {}
+    for _, n in ipairs(nodes) do if n.level == 1 and n.w and n.w > 0 then t[#t + 1] = n end end
+    return t
+end
 -- the hero on the canvas and the yards in one canvas unit of the hero's continent (minimap pings)
 -- the map the hero is on (a zone or city CloudeMap draws), or nil
 ns.HeroMap = function() return plNode and plNode.mapID end
@@ -3059,10 +3065,33 @@ local function CreateUI()
     bigBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
     ns.bigBtn = bigBtn
 
+    -- click through: the map lets the mouse through to the game world (a target behind it, a
+    -- door); the title bar and the buttons in the corner still take it. (ns.ApplyClickThrough)
+    do
+        local pass = CreateFrame("Button", nil, bar)
+        pass:SetSize(BAR_H - 4, BAR_H - 4)
+        pass:SetPoint("RIGHT", bigBtn, "LEFT", -3, 0)
+        pass:SetFrameLevel(bar:GetFrameLevel() + 6)
+        local t = pass:CreateTexture(nil, "ARTWORK")
+        t:SetPoint("TOPLEFT", 1, -1); t:SetPoint("BOTTOMRIGHT", -1, 1)
+        t:SetTexture("Interface\\CURSOR\\Point")
+        pass.t = t
+        pass:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+        pass:SetScript("OnClick", function() ns.SetClickThrough(not db.clickThrough) end)
+        pass:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
+            GameTooltip:SetText(db.clickThrough and "Click through: on" or "Click through: off")
+            GameTooltip:AddLine("On: clicks and the mouse wheel go through the map to the game world,\nso you can click a target or anything else behind it. Pins don't react meanwhile.\nThe title bar and the buttons in the corner still work.", 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        pass:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        ns.passBtn = pass
+    end
+
     -- names the map shown when it is not ours (Bridge.lua: a dungeon, a battleground)
     local barText = bar:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     barText:SetPoint("LEFT", title, "RIGHT", 10, 0)
-    barText:SetPoint("RIGHT", bigBtn, "LEFT", -6, 0)
+    barText:SetPoint("RIGHT", ns.passBtn, "LEFT", -6, 0)
     barText:SetJustifyH("LEFT")
     barText:SetWordWrap(false)
 
@@ -3200,6 +3229,45 @@ local function CreateUI()
             dragMoved = false
         end
     end)
+    -- (Draw.lua: the right button pans while a drawing tool holds the left one; PanStop: whether it moved)
+    ns.PanStart = function()
+        local cx, cy = CursorInView()
+        drag = { cx = cx, cy = cy, ox = ox, oy = oy }
+        dragMoved = false
+    end
+    ns.PanStop = function() drag = nil; return dragMoved end
+    -- click through (the title bar's switch): the map and everything on it let the mouse go to the
+    -- game world. Frames on it made later see db.clickThrough as they are made (pins, quest markers).
+    ns.ApplyClickThrough = function()
+        local on = db.clickThrough and true or false
+        drag = nil
+        view:EnableMouse(not on)
+        view:EnableMouseWheel(not on)
+        local function Walk(f)
+            for _, c in ipairs({ f:GetChildren() }) do
+                if on then
+                    if c.IsMouseEnabled and c:IsMouseEnabled() then c.cmWasMouse = true; c:EnableMouse(false) end
+                    if c.IsMouseWheelEnabled and c:IsMouseWheelEnabled() then c.cmWasWheel = true; c:EnableMouseWheel(false) end
+                else
+                    if c.cmWasMouse then c.cmWasMouse = nil; c:EnableMouse(true) end
+                    if c.cmWasWheel then c.cmWasWheel = nil; c:EnableMouseWheel(true) end
+                end
+                Walk(c)
+            end
+        end
+        Walk(view)
+        if on and ns.draw and ns.draw.SetTool and ns.draw.tool then ns.draw.SetTool(nil) end
+        local p = ns.passBtn
+        if p then
+            p.t:SetDesaturated(not on)
+            p.t:SetVertexColor(on and 0.4 or 0.75, on and 1 or 0.75, on and 0.4 or 0.75)
+        end
+    end
+    ns.SetClickThrough = function(on)
+        db.clickThrough = on and true or nil
+        ns.ApplyClickThrough()
+    end
+    ns.ApplyClickThrough()
     view:SetScript("OnMouseUp", function(_, btn)
         local d = drag
         drag = nil

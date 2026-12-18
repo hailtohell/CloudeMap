@@ -14,7 +14,7 @@ project: features and fixes follow what I need in game, but feedback is welcome.
 **Inspired by Carbonite.** Thanks to its developers. No Carbonite code was reused; CloudeMap is
 written from scratch.
 
-Version 0.22.7 · SavedVariables: CloudeMapCharDB (per character; CloudeMapDB is the account-wide
+Version 0.23.0 · SavedVariables: CloudeMapCharDB (per character; CloudeMapDB is the account-wide
 starting point for characters that have none yet)
 
 ---
@@ -50,6 +50,9 @@ starting point for characters that have none yet)
 - Big window button (or double-click the title bar): switches between normal and big size, each
   remembering its own size and position. Big starts centred at about 88% of the screen and is drawn
   on top of everything else (its menus above it).
+- **Click through** (the pointer button in the title bar): clicks and the mouse wheel go through the
+  map to the game world, so a target behind it can be clicked; the title bar and the map's buttons
+  still work. Saved per character.
 - Frame fades out when the pointer leaves, like Carbonite; map and text stay (can be switched off).
 - Two looks: flat and dark, or **vanilla style** (the game's own border, buttons, menus and
   sliders, drawn small to fit the window).
@@ -103,6 +106,17 @@ starting point for characters that have none yet)
 - Pin size adjustable overall, and each type (other addons' too) has its own **size and opacity**:
   the + by its entry in the Pins list opens its sliders right there. Pins grow as you zoom in,
   up to 40 px (times the size sliders).
+
+### Drawing
+- The pencil button opens a row of drawing tools above the map's buttons: **freehand** (hold the
+  left button), **straight lines** (a click per corner, Shift for 45° steps, right click or the
+  first corner ends it), an **eraser** that cuts strokes where it passes, a **colour picker**
+  (saturation/brightness square, hue and opacity bars, hex, a palette and the last 8 colours),
+  **width**, **undo**, **clear** (two clicks), **show/hide**.
+- **Saved drawings:** keep what is on the map under a name; load it in place of the drawing (Shift:
+  added to it), Ctrl+click deletes a save.
+- While a tool is on, the right button held pans the map and the wheel zooms. Drawings are kept for
+  the account, each against its continent, and cost nothing while nothing is drawn.
 
 ### Group pings
 - **Left Alt + left click** pings a spot for your party or raid; group members with CloudeMap see

@@ -901,6 +901,7 @@ end
 local NEAR = 48
 function ns.ToolsNear(tools)
     if Fav.menu and Fav.menu:IsShown() then return true end
+    if ns.drawOpen and ns.drawOpen() then return true end      -- (Draw.lua's row is open)
     for _, m in ipairs(ns.buttonMenus) do if m:IsShown() then return true end end
     local l, r, b, t = tools:GetLeft(), tools:GetRight(), tools:GetBottom(), tools:GetTop()
     if not (l and r and b and t) then return true end
