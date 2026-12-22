@@ -8,8 +8,8 @@ local tinsert, tremove, wipe = table.insert, table.remove, wipe
 
 ---------------------------------------------------------------------------
 -- Drawing (the pencil button in the map's corner): a second row of buttons above the map's own -
--- freehand, straight lines, eraser, colour, width, undo, clear, hide, saved drawings - and drawings
--- kept for the account (CloudeMapDB.draw; saved ones by name in .saved). A stroke is kept against the continent it was started on, in that
+-- freehand, straight lines, eraser, colour, width, undo, clear, hide, saved drawings. Drawings are
+-- per character, saved ones for the account (Store). A stroke is kept against the continent it was started on, in that
 -- continent's own 0..1 (so it stays put however CloudeMap lays the continents out):
 --   { c = continent mapID, col = { r, g, b, a }, w = width in screen pixels, p = { x1, y1, ... } }
 -- Strokes are lines (and round joints for thick freehand ones) on a frame under the pins, anchored
@@ -36,17 +36,50 @@ local PALETTE = {
 local D = { tool = nil }        -- tool: "free", "line", "erase" or nil
 ns.draw = D
 
-local function Store()
+-- Kept in two places: what is drawn on the map (strokes, hidden) per character
+-- (CloudeMapCharDB.draw), the rest for the account (CloudeMapDB.draw: saved drawings, the colours
+-- used last, colour, width) - so every alt sees the same saves but draws on a map of its own. The
+-- character's table answers for both: what it hasn't (SHARED) it reads from and writes to the
+-- account's (a metatable: not saved, only the data is).
+local SHARED = { saved = true, recent = true, col = true, w = true }
+local function Account()
     local a = _G.CloudeMapDB
     if type(a) ~= "table" then return nil end
     a.draw = type(a.draw) == "table" and a.draw or {}
     local s = a.draw
-    s.strokes = type(s.strokes) == "table" and s.strokes or {}
     s.recent = type(s.recent) == "table" and s.recent or {}
     s.col = type(s.col) == "table" and s.col or { 1, 0.2, 0.2, 1 }
     s.w = tonumber(s.w) or 3
     s.saved = type(s.saved) == "table" and s.saved or {}
     return s
+end
+local mt
+local function Store()
+    local a, db = Account(), ns.db
+    if not (a and type(db) == "table") then return nil end
+    local c = db.draw
+    if type(c) ~= "table" then c = {}; db.draw = c end
+    if getmetatable(c) ~= mt or not mt then
+        -- (from 0.23.0, when drawings were for the account: they become this character's, and a
+        -- save for the alts)
+        if type(a.strokes) == "table" then
+            if #a.strokes > 0 then
+                a.saved["Drawing from before 0.23.1"] = { strokes = a.strokes, at = time and time() or 0 }
+                if type(c.strokes) ~= "table" or #c.strokes == 0 then c.strokes = a.strokes end
+            end
+            a.strokes, a.hidden = nil, nil
+        end
+        for k in pairs(SHARED) do rawset(c, k, nil) end       -- (a copy from an older start)
+        mt = mt or {
+            __index = function(_, k) if SHARED[k] then local acc = Account(); return acc and acc[k] end end,
+            __newindex = function(t, k, v)
+                if SHARED[k] then local acc = Account(); if acc then acc[k] = v end else rawset(t, k, v) end
+            end,
+        }
+        setmetatable(c, mt)
+    end
+    if type(rawget(c, "strokes")) ~= "table" then rawset(c, "strokes", {}) end
+    return c
 end
 
 local function Map() return P.Map end
@@ -899,7 +932,7 @@ ns.uiHooks[#ns.uiHooks + 1] = function(ui)
             Redraw(); D.Paint()
         end)
     local savedToggle = ns.ButtonMenu and ns.ButtonMenu(FillSaved)
-    local saveBtn = Add("Interface\\Icons\\INV_Misc_Book_09", "Saved drawings: save what is on the map under a name, or load one.",
+    local saveBtn = Add("Interface\\Icons\\INV_Misc_Book_09", "Saved drawings: save what is on the map under a name, or load one.\nSaves are shared by all your characters.",
         function(b) if savedToggle then savedToggle(b) end end)
     D.saveBtn = saveBtn
     -- (the width's dot and the colour, over those two buttons' own picture)
@@ -945,7 +978,7 @@ ns.uiHooks[#ns.uiHooks + 1] = function(ui)
         drawBtn.SetOn(D.open)
         Layout()
         D.Paint()
-    end, "Drawing: freehand, straight lines, eraser and colours, in a row above these buttons.\nDrawings are kept for every character.",
+    end, "Drawing: freehand, straight lines, eraser and colours, in a row above these buttons.\nEach character has its own drawing; saved drawings are shared by all of them.",
         "Interface\\Icons\\INV_Misc_Note_02")
     drawBtn.SetOn(false)
     ns.drawOpen = function() return D.open end

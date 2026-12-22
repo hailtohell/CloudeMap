@@ -110,7 +110,8 @@ local function InitDB()
     if type(CloudeMapCharDB) ~= "table" then
         local function Copy(t)
             local c = {}
-            for k, v in pairs(t) do c[k] = type(v) == "table" and Copy(v) or v end
+            -- (not the drawings: each character draws its own, Draw.lua)
+            for k, v in pairs(t) do if k ~= "draw" then c[k] = type(v) == "table" and Copy(v) or v end end
             return c
         end
         CloudeMapCharDB = Copy(CloudeMapDB)
@@ -2941,7 +2942,7 @@ function ns.ChromeFade(frame, bar, barBg, close, grip, tools, bigBtn)
             for _, t in ipairs(edges) do t:SetColorTexture(0.04, 0.04, 0.05, 0.92) end
         end
     end)
-    for _, f in ipairs({ close, grip, tools, bigBtn }) do parts[#parts + 1] = f end
+    for _, f in ipairs({ close, grip, tools, bigBtn, ns.passBtn }) do parts[#parts + 1] = f end   -- (passBtn: click through)
     local busy, a, away = false, 1, 0
     local function Busy() busy = true end
     local function Free() busy = false end

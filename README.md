@@ -14,7 +14,7 @@ project: features and fixes follow what I need in game, but feedback is welcome.
 **Inspired by Carbonite.** Thanks to its developers. No Carbonite code was reused; CloudeMap is
 written from scratch.
 
-Version 0.23.0 · SavedVariables: CloudeMapCharDB (per character; CloudeMapDB is the account-wide
+Version 0.23.1 · SavedVariables: CloudeMapCharDB (per character; CloudeMapDB is the account-wide
 starting point for characters that have none yet)
 
 ---
@@ -115,8 +115,9 @@ starting point for characters that have none yet)
   **width**, **undo**, **clear** (two clicks), **show/hide**.
 - **Saved drawings:** keep what is on the map under a name; load it in place of the drawing (Shift:
   added to it), Ctrl+click deletes a save.
-- While a tool is on, the right button held pans the map and the wheel zooms. Drawings are kept for
-  the account, each against its continent, and cost nothing while nothing is drawn.
+- While a tool is on, the right button held pans the map and the wheel zooms. Each character has its
+  own drawing, each stroke against its continent; saved drawings, colour and width are shared by
+  all your characters. Drawings cost nothing while nothing is drawn.
 
 ### Group pings
 - **Left Alt + left click** pings a spot for your party or raid; group members with CloudeMap see
